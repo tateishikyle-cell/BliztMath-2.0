@@ -1,0 +1,8 @@
+{
+  "name": "BlitzMath 2.0",
+  "description": "Fast-paced quick math buzzer game with adjustable timers, custom difficulty settings, and competitive local multiplayer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

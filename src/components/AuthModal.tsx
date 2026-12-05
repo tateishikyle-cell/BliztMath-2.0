@@ -1,0 +1,239 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Eye, EyeOff, Lock, User, X } from 'lucide-react';
+import { AccountUser } from '../types/game';
+
+interface AuthModalProps {
+  isOpen: boolean;
+  initialMode?: 'login' | 'register';
+  onClose: () => void;
+  onSuccess: (token: string, user: AccountUser) => void;
+}
+
+export function AuthModal({
+  isOpen,
+  initialMode = 'login',
+  onClose,
+  onSuccess,
+}: AuthModalProps) {
+  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const usernameRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setMode(initialMode);
+      setError(null);
+      setPassword('');
+      window.setTimeout(() => usernameRef.current?.focus(), 40);
+    }
+  }, [isOpen, initialMode]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanUser = username.trim();
+    if (cleanUser.length < 3) {
+      setError('Username must be at least 3 characters.');
+      return;
+    }
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+
+    setSubmitting(true);
+    setError(null);
+    try {
+      const endpoint = mode === 'register' ? '/api/auth/register' : '/api/auth/login';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: cleanUser, password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data?.message || 'Unable to authenticate. Please try again.');
+        return;
+      }
+      if (!data?.token || !data?.user) {
+        setError('Unexpected response from server.');
+        return;
+      }
+      onSuccess(data.token, data.user as AccountUser);
+    } catch {
+      setError('Network error. Please check your connection and try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 px-4 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="auth-modal-title"
+    >
+      <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#131C2E] p-6 sm:p-7 shadow-2xl">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 id="auth-modal-title" className="text-xl font-extrabold text-white">
+              {mode === 'login' ? 'Log In to Your Account' : 'Sign In — New Account'}
+            </h2>
+            <p className="mt-1 text-xs text-slate-400">
+              Log in to an existing account or sign in to create a new one to play online matches, view stats, and build personal question sets.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close account dialog"
+            className="rounded-lg border border-white/10 p-1.5 text-slate-400 hover:bg-white/10 hover:text-white transition-colors shrink-0"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div
+          className="mt-5 grid grid-cols-2 gap-1 rounded-lg border border-white/10 bg-[#0B1120] p-1"
+          role="tablist"
+          aria-label="Account mode"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'login'}
+            onClick={() => {
+              setMode('login');
+              setError(null);
+            }}
+            className={`rounded-md py-2 text-xs font-bold transition-colors ${
+              mode === 'login'
+                ? 'bg-amber-400 text-slate-950'
+                : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            Log In
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'register'}
+            onClick={() => {
+              setMode('register');
+              setError(null);
+            }}
+            className={`rounded-md py-2 text-xs font-bold transition-colors ${
+              mode === 'register'
+                ? 'bg-amber-400 text-slate-950'
+                : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            Sign In
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          <div>
+            <label htmlFor="auth-username" className="block text-xs font-semibold text-slate-300 mb-1.5">
+              Username
+            </label>
+            <div className="relative">
+              <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <input
+                ref={usernameRef}
+                id="auth-username"
+                type="text"
+                autoComplete="username"
+                maxLength={20}
+                value={username}
+                onChange={(e) => {
+                  setUsername(e.target.value);
+                  if (error) setError(null);
+                }}
+                placeholder="3–20 characters (letters, numbers, _)"
+                className="w-full rounded-xl border border-white/15 bg-[#0B1120] py-2.5 pl-10 pr-4 text-sm font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="auth-password" className="block text-xs font-semibold text-slate-300 mb-1.5">
+              Password
+            </label>
+            <div className="relative">
+              <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <input
+                id="auth-password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                maxLength={128}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (error) setError(null);
+                }}
+                placeholder="At least 6 characters"
+                className="w-full rounded-xl border border-white/15 bg-[#0B1120] py-2.5 pl-10 pr-11 text-sm font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-white transition-colors"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+          </div>
+
+          {error && (
+            <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs font-semibold text-rose-300">
+              {error}
+            </div>
+          )}
+
+          <div className="space-y-2.5 pt-1">
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full rounded-xl bg-amber-400 py-3 text-sm font-extrabold text-slate-950 hover:bg-amber-300 transition-colors disabled:opacity-60"
+            >
+              {submitting
+                ? mode === 'login'
+                  ? 'Logging In…'
+                  : 'Signing In…'
+                : mode === 'login'
+                  ? 'Log In'
+                  : 'Sign In'}
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full rounded-xl border border-white/10 bg-[#0B1120] py-2.5 text-xs font-semibold text-slate-300 hover:bg-white/5 hover:text-white transition-colors"
+            >
+              Continue as Guest (Solo Only)
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
