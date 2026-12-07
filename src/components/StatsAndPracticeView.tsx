@@ -24,6 +24,7 @@ import {
   RoomSettings,
   TopicStats,
 } from '../types/game';
+import { AdminAccountsManager } from './AdminAccountsManager';
 import {
   buildRoomSettingsFromLevel,
   generateQuestion,
@@ -638,6 +639,14 @@ export const StatsAndPracticeView = memo(function StatsAndPracticeView({
             </div>
           </form>
         </section>
+      )}
+
+      {user.isAdmin && (
+        <AdminAccountsManager
+          currentUser={user}
+          authToken={authToken}
+          onCurrentUserUpdated={onUserUpdated}
+        />
       )}
 
       {/* Personal Question Set Builder */}

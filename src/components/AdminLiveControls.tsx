@@ -8,6 +8,7 @@ import {
   Send,
   ShieldCheck,
   StopCircle,
+  UserMinus,
 } from 'lucide-react';
 import {
   AdminCustomQuestionPayload,
@@ -37,6 +38,14 @@ interface AdminLiveControlsProps {
     forcedPreset: AdminHardQuestionPreset | null;
     customQuestion?: AdminCustomQuestionPayload | null;
   }) => void;
+  onOpponentAction?: (payload: {
+    targetClientId: string;
+    action: 'update-score' | 'kick';
+    score?: number;
+    correctCount?: number;
+    wrongCount?: number;
+    streak?: number;
+  }) => void;
 }
 
 const LAG_OPTIONS = [
@@ -64,6 +73,7 @@ export function AdminLiveControls({
   streak,
   onAdjustLiveStats,
   onSendOpponentEffect,
+  onOpponentAction,
 }: AdminLiveControlsProps) {
   const opponents = players.filter((p) => p.clientId !== myClientId);
 
@@ -81,6 +91,10 @@ export function AdminLiveControls({
   const [customAnswer, setCustomAnswer] = useState('');
   const [customError, setCustomError] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
+  const [oppScoreDraft, setOppScoreDraft] = useState('0');
+  const [oppCorrectDraft, setOppCorrectDraft] = useState('0');
+  const [oppWrongDraft, setOppWrongDraft] = useState('0');
+  const [oppStreakDraft, setOppStreakDraft] = useState('0');
 
   useEffect(() => {
     setScoreDraft(String(myScore));
@@ -447,6 +461,94 @@ export function AdminLiveControls({
                 </form>
                 {customError && <p className="text-xs font-semibold text-rose-400">{customError}</p>}
               </div>
+
+              {onOpponentAction && (
+                <div className="rounded-xl border border-white/10 bg-[#0B1120] p-3.5 space-y-3">
+                  <div className="text-xs font-bold text-slate-300">
+                    Edit Opponent Live Score / Remove from Match
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-6 items-end">
+                    <label className="space-y-1">
+                      <span className="block text-[10px] text-slate-400">Score</span>
+                      <input
+                        type="number"
+                        value={oppScoreDraft}
+                        onChange={(e) => setOppScoreDraft(e.target.value)}
+                        className="w-full rounded-lg border border-white/15 bg-[#131C2E] px-2.5 py-1.5 font-mono text-xs font-bold text-white"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="block text-[10px] text-slate-400">Correct</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={oppCorrectDraft}
+                        onChange={(e) => setOppCorrectDraft(e.target.value)}
+                        className="w-full rounded-lg border border-white/15 bg-[#131C2E] px-2.5 py-1.5 font-mono text-xs font-bold text-emerald-400"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="block text-[10px] text-slate-400">Wrong</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={oppWrongDraft}
+                        onChange={(e) => setOppWrongDraft(e.target.value)}
+                        className="w-full rounded-lg border border-white/15 bg-[#131C2E] px-2.5 py-1.5 font-mono text-xs font-bold text-rose-400"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="block text-[10px] text-slate-400">Streak</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={oppStreakDraft}
+                        onChange={(e) => setOppStreakDraft(e.target.value)}
+                        className="w-full rounded-lg border border-white/15 bg-[#131C2E] px-2.5 py-1.5 font-mono text-xs font-bold text-sky-400"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targets =
+                          targetClientId === 'ALL' ? opponents : opponents.filter((o) => o.clientId === targetClientId);
+                        for (const op of targets) {
+                          onOpponentAction({
+                            targetClientId: op.clientId,
+                            action: 'update-score',
+                            score: Math.round(Number(oppScoreDraft) || 0),
+                            correctCount: Math.max(0, Math.round(Number(oppCorrectDraft) || 0)),
+                            wrongCount: Math.max(0, Math.round(Number(oppWrongDraft) || 0)),
+                            streak: Math.max(0, Math.round(Number(oppStreakDraft) || 0)),
+                          });
+                        }
+                        setStatusNote('Opponent score updated.');
+                      }}
+                      className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-amber-300 h-[34px]"
+                    >
+                      Set Opponent
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targets =
+                          targetClientId === 'ALL' ? opponents : opponents.filter((o) => o.clientId === targetClientId);
+                        for (const op of targets) {
+                          onOpponentAction({
+                            targetClientId: op.clientId,
+                            action: 'kick',
+                          });
+                        }
+                        setStatusNote('Removed target opponent(s) from room.');
+                      }}
+                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-bold text-rose-300 hover:bg-rose-500/25 h-[34px]"
+                    >
+                      <UserMinus className="h-3.5 w-3.5" />
+                      <span>Kick</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

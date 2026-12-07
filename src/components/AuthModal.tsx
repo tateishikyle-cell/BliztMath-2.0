@@ -1,36 +1,77 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff, Lock, User, X } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Lock, User, X } from 'lucide-react';
 import { AccountUser } from '../types/game';
 
 interface AuthModalProps {
   isOpen: boolean;
   initialMode?: 'login' | 'register';
+  initialError?: string | null;
+  adminSetupRequired?: boolean;
+  envCodeConfigured?: boolean;
   onClose: () => void;
-  onSuccess: (token: string, user: AccountUser, adminSetupRequired?: boolean) => void;
+  onSuccess: (
+    token: string,
+    user: AccountUser,
+    adminSetupRequired?: boolean,
+    envCodeConfigured?: boolean
+  ) => void;
 }
 
 export function AuthModal({
   isOpen,
   initialMode = 'login',
+  initialError = null,
+  adminSetupRequired = false,
+  envCodeConfigured = false,
   onClose,
   onSuccess,
 }: AuthModalProps) {
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [adminCode, setAdminCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showAdminCode, setShowAdminCode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [liveSetupRequired, setLiveSetupRequired] = useState(adminSetupRequired);
+  const [liveEnvConfigured, setLiveEnvConfigured] = useState(envCodeConfigured);
+
   const usernameRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      setMode(initialMode);
-      setError(null);
-      setPassword('');
-      window.setTimeout(() => usernameRef.current?.focus(), 40);
-    }
-  }, [isOpen, initialMode]);
+    setLiveSetupRequired(adminSetupRequired);
+  }, [adminSetupRequired]);
+
+  useEffect(() => {
+    setLiveEnvConfigured(envCodeConfigured);
+  }, [envCodeConfigured]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setMode(initialMode);
+    setError(initialError ?? null);
+    setPassword('');
+    setAdminCode('');
+    window.setTimeout(() => usernameRef.current?.focus(), 40);
+
+    let cancelled = false;
+    fetch('/api/admin/status', { method: 'GET', cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((status) => {
+        if (cancelled || !status) return;
+        if (typeof status.adminSetupRequired === 'boolean') {
+          setLiveSetupRequired(status.adminSetupRequired);
+        }
+        if (typeof status.envConfigured === 'boolean') {
+          setLiveEnvConfigured(status.envConfigured);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, initialMode, initialError]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -63,6 +104,7 @@ export function AuthModal({
       if (typeof document.requestStorageAccess === 'function') {
         await document.requestStorageAccess().catch(() => {});
       }
+      const trimmedAdminCode = adminCode.trim();
       const endpoint = mode === 'register' ? '/api/auth/register' : '/api/auth/login';
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -74,18 +116,57 @@ export function AuthModal({
         body: JSON.stringify({
           username: cleanUser,
           password,
+          ...(trimmedAdminCode ? { adminCode: trimmedAdminCode } : {}),
         }),
       });
-      const data = await res.json().catch(() => ({}));
+      const rawText = await res.text().catch(() => '');
+      let data: Record<string, unknown> = {};
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText) as Record<string, unknown>;
+        } catch {
+          data = {};
+        }
+      }
       if (!res.ok) {
-        setError(data?.message || 'Unable to authenticate. Please try again.');
+        const serverMsg = typeof data?.message === 'string' ? data.message : '';
+        if (serverMsg === 'Invalid admin passcode.') {
+          let latestEnvConfigured = liveEnvConfigured;
+          const statusRes = await fetch('/api/admin/status', {
+            method: 'GET',
+            cache: 'no-store',
+          }).catch(() => null);
+          const statusData = statusRes && statusRes.ok ? await statusRes.json().catch(() => null) : null;
+          if (statusData && typeof statusData.envConfigured === 'boolean') {
+            latestEnvConfigured = statusData.envConfigured;
+            setLiveEnvConfigured(statusData.envConfigured);
+          }
+          if (statusData && typeof statusData.adminSetupRequired === 'boolean') {
+            setLiveSetupRequired(statusData.adminSetupRequired);
+          }
+          setError(
+            latestEnvConfigured
+              ? 'Invalid admin passcode. Update ADMIN_ACCESS_CODE in AI Studio Settings (gear icon) → Secrets, or remove it from Secrets.'
+              : 'Invalid admin passcode. Check your passcode or leave it blank for a standard account.'
+          );
+        } else if (serverMsg) {
+          setError(serverMsg);
+        } else {
+          setError(`Unable to authenticate (HTTP ${res.status}). Please try again.`);
+        }
         return;
       }
-      if (!data?.token || !data?.user) {
+      if (!data?.token || !data?.user || typeof data.token !== 'string') {
         setError('Unexpected response from server.');
         return;
       }
-      onSuccess(data.token, data.user as AccountUser, data.adminSetupRequired);
+
+      onSuccess(
+        data.token,
+        data.user as AccountUser,
+        Boolean(data.adminSetupRequired),
+        Boolean(data.envCodeConfigured)
+      );
     } catch {
       setError('Network error. Please check your connection and try again.');
     } finally {
@@ -107,7 +188,7 @@ export function AuthModal({
               {mode === 'login' ? 'Log In to Your Account' : 'Sign In — New Account'}
             </h2>
             <p className="mt-1 text-xs text-slate-400">
-              Log in to an existing account or sign in to create a new one to play online matches, view stats, and build personal question sets.
+              Log in to an existing account or sign in to create a new one to play online matches, track stats, and build personal question sets.
             </p>
           </div>
           <button
@@ -211,6 +292,41 @@ export function AuthModal({
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
+          </div>
+
+          <div>
+            <label htmlFor="auth-admin-code" className="block text-xs font-semibold text-amber-300 mb-1.5">
+              Admin Passcode <span className="font-normal text-slate-400">(Optional)</span>
+            </label>
+            <div className="relative">
+              <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-amber-400" />
+              <input
+                id="auth-admin-code"
+                type={showAdminCode ? 'text' : 'password'}
+                autoComplete="off"
+                maxLength={128}
+                value={adminCode}
+                onChange={(e) => {
+                  setAdminCode(e.target.value);
+                  if (error) setError(null);
+                }}
+                placeholder="Leave blank for standard account"
+                className="w-full rounded-xl border border-amber-400/35 bg-[#0B1120] py-2.5 pl-10 pr-11 font-mono text-sm font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowAdminCode((prev) => !prev)}
+                aria-label={showAdminCode ? 'Hide admin passcode' : 'Show admin passcode'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-white transition-colors"
+              >
+                {showAdminCode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+            <p className="mt-1.5 text-[11px] text-slate-400">
+              {liveSetupRequired && !liveEnvConfigured
+                ? 'First-run setup: entering a passcode (4+ characters) here sets it and grants Admin Mode.'
+                : 'Enter the admin passcode to give this account Admin Mode.'}
+            </p>
           </div>
 
           {error && (

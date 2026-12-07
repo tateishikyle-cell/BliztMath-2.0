@@ -7,6 +7,7 @@ interface AdminCodeGateModalProps {
   mode: 'unlock' | 'setup';
   username: string;
   authToken: string | null;
+  envCodeConfigured?: boolean;
   onClose: () => void;
   onActivated: (user: AccountUser) => void;
 }
@@ -16,20 +17,47 @@ export function AdminCodeGateModal({
   mode,
   username,
   authToken,
+  envCodeConfigured = false,
   onClose,
   onActivated,
 }: AdminCodeGateModalProps) {
   const [code, setCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [effectiveMode, setEffectiveMode] = useState<'unlock' | 'setup'>(mode);
+  const [liveEnvConfigured, setLiveEnvConfigured] = useState(envCodeConfigured);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      setCode('');
-      setError(null);
-      window.setTimeout(() => inputRef.current?.focus(), 40);
-    }
+    setEffectiveMode(mode);
+  }, [mode]);
+
+  useEffect(() => {
+    setLiveEnvConfigured(envCodeConfigured);
+  }, [envCodeConfigured]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setCode('');
+    setError(null);
+    window.setTimeout(() => inputRef.current?.focus(), 40);
+
+    let cancelled = false;
+    fetch('/api/admin/status', { method: 'GET', cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((status) => {
+        if (cancelled || !status) return;
+        if (typeof status.adminSetupRequired === 'boolean') {
+          setEffectiveMode(status.adminSetupRequired ? 'setup' : 'unlock');
+        }
+        if (typeof status.envConfigured === 'boolean') {
+          setLiveEnvConfigured(status.envConfigured);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen, mode]);
 
   useEffect(() => {
@@ -49,18 +77,18 @@ export function AdminCodeGateModal({
     e.preventDefault();
     const trimmed = code.trim();
     if (!trimmed) {
-      setError('Enter the verification code.');
+      setError('Enter the admin passcode.');
       return;
     }
-    if (mode === 'setup' && trimmed.length < 4) {
-      setError('Verification code must be at least 4 characters.');
+    if (effectiveMode === 'setup' && trimmed.length < 4) {
+      setError('Admin passcode must be at least 4 characters.');
       return;
     }
 
     setSubmitting(true);
     setError(null);
     try {
-      const endpoint = mode === 'setup' ? '/api/admin/claim-code' : '/api/admin/unlock';
+      const endpoint = effectiveMode === 'setup' ? '/api/admin/claim-code' : '/api/admin/unlock';
       const res = await fetch(endpoint, {
         method: 'POST',
         credentials: 'include',
@@ -71,9 +99,24 @@ export function AdminCodeGateModal({
         },
         body: JSON.stringify({ code: trimmed }),
       });
-      const data = await res.json().catch(() => null);
+      const rawText = await res.text().catch(() => '');
+      let data: Record<string, unknown> | null = null;
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText) as Record<string, unknown>;
+        } catch {
+          data = null;
+        }
+      }
       if (!res.ok) {
-        setError(data?.message || 'Verification failed.');
+        const msg = typeof data?.message === 'string' ? data.message : '';
+        if (msg === 'Invalid admin passcode.' && liveEnvConfigured) {
+          setError(
+            'Invalid admin passcode. Update ADMIN_ACCESS_CODE in Settings (gear icon) → Secrets, or remove it from Secrets.'
+          );
+        } else {
+          setError(msg || `Verification failed (HTTP ${res.status}).`);
+        }
         return;
       }
       if (data?.user) {
@@ -81,7 +124,7 @@ export function AdminCodeGateModal({
       }
       onClose();
     } catch {
-      setError('Network error verifying admin access.');
+      setError('Network error verifying admin passcode.');
     } finally {
       setSubmitting(false);
     }
@@ -99,23 +142,21 @@ export function AdminCodeGateModal({
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-400">
               <ShieldCheck className="h-4 w-4" />
-              <span>
-                {mode === 'setup' ? 'Owner Gate One-Time Setup' : 'Admin Verification'}
-              </span>
+              <span>{effectiveMode === 'setup' ? 'Initial Admin Setup' : 'Admin Passcode'}</span>
             </div>
             <h2 id="admin-gate-title" className="mt-1 text-xl font-extrabold text-white">
-              {mode === 'setup' ? 'Bind Owner Admin Gate' : 'Enter Admin Activation Code'}
+              {effectiveMode === 'setup' ? 'Set Admin Passcode' : 'Activate Admin Mode'}
             </h2>
             <p className="mt-1 text-xs text-slate-400 leading-relaxed">
-              {mode === 'setup'
-                ? `Set your personal secondary admin code for ${username}. Once bound, only ${username} will see this verification step.`
-                : `Account ${username} is eligible for Admin Mode. Enter your secondary activation code to enable admin features.`}
+              {effectiveMode === 'setup' && !liveEnvConfigured
+                ? `Choose an admin passcode (4+ characters) to activate Admin Mode for ${username} and future logins.`
+                : `Enter the admin passcode to give ${username} Admin Mode.`}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close admin verification"
+            aria-label="Close admin passcode dialog"
             className="rounded-lg border border-white/10 p-1.5 text-slate-400 hover:bg-white/10 hover:text-white transition-colors shrink-0"
           >
             <X className="h-4 w-4" />
@@ -128,7 +169,7 @@ export function AdminCodeGateModal({
               htmlFor="admin-gate-code-input"
               className="block text-xs font-semibold text-slate-300 mb-1.5"
             >
-              {mode === 'setup' ? 'Secondary Verification Code' : 'Activation Code'}
+              Admin Passcode
             </label>
             <div className="relative">
               <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-amber-400" />
@@ -143,11 +184,7 @@ export function AdminCodeGateModal({
                   setCode(e.target.value);
                   if (error) setError(null);
                 }}
-                placeholder={
-                  mode === 'setup'
-                    ? 'Enter your chosen secondary code'
-                    : 'Enter 6-character / numeric activation code'
-                }
+                placeholder="Enter admin passcode"
                 className="w-full rounded-xl border border-white/15 bg-[#0B1120] py-3 pl-10 pr-4 font-mono text-base font-bold tracking-widest text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
               />
             </div>
@@ -165,18 +202,14 @@ export function AdminCodeGateModal({
               onClick={onClose}
               className="flex-1 rounded-xl border border-white/15 bg-[#0B1120] py-3 text-xs font-bold text-slate-300 hover:bg-white/5 hover:text-white transition-colors"
             >
-              Stay Normal User
+              Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
               className="flex-1 rounded-xl bg-amber-400 py-3 text-xs font-extrabold text-slate-950 hover:bg-amber-300 transition-colors disabled:opacity-60"
             >
-              {submitting
-                ? 'Verifying…'
-                : mode === 'setup'
-                  ? 'Bind & Activate'
-                  : 'Activate Admin Mode'}
+              {submitting ? 'Checking…' : 'Activate Admin Mode'}
             </button>
           </div>
         </form>

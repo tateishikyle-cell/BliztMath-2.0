@@ -92,11 +92,13 @@ export default function App() {
   const [authRestoring, setAuthRestoring] = useState(true);
   const [cookieBlockedHint, setCookieBlockedHint] = useState(false);
   const [adminSetupRequired, setAdminSetupRequired] = useState(false);
+  const [envCodeConfigured, setEnvCodeConfigured] = useState(false);
   const [adminGateOpen, setAdminGateOpen] = useState(false);
   const [adminGateMode, setAdminGateMode] = useState<'unlock' | 'setup'>('unlock');
   const [opponentEffect, setOpponentEffect] = useState<AdminOpponentEffect | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
+  const [authModalInitialError, setAuthModalInitialError] = useState<string | null>(null);
   const [isPersonalPractice, setIsPersonalPractice] = useState(false);
 
   const [isSocketConnected, setIsSocketConnected] = useState<boolean>(
@@ -259,6 +261,9 @@ export default function App() {
         if (!cancelled && typeof data?.adminSetupRequired === 'boolean') {
           setAdminSetupRequired(data.adminSetupRequired);
         }
+        if (!cancelled && typeof data?.envCodeConfigured === 'boolean') {
+          setEnvCodeConfigured(data.envCodeConfigured);
+        }
         if (res.status === 401) {
           authTokenRef.current = null;
           setAuthToken(null);
@@ -268,7 +273,8 @@ export default function App() {
         }
         if (!res.ok) return;
         if (!cancelled && data?.user) {
-          setAccountUser(data.user as AccountUser);
+          const restoredUser = data.user as AccountUser;
+          setAccountUser(restoredUser);
           if (typeof data.cookieActive === 'boolean') {
             setCookieBlockedHint(!data.cookieActive && Boolean(authTokenRef.current));
           }
@@ -444,11 +450,38 @@ export default function App() {
       }
     };
 
+    const handleAdminScoreSync = (sync: {
+      score: number;
+      correctCount: number;
+      wrongCount: number;
+      streak: number;
+    }) => {
+      if (!sync) return;
+      localScoreStatsRef.current = sync;
+      setMyScore(sync.score);
+      setCorrectCount(sync.correctCount);
+      setWrongCount(sync.wrongCount);
+      setStreak(sync.streak);
+    };
+
+    const handleRoomKicked = (payload: { message?: string }) => {
+      activeRoomIdRef.current = null;
+      prevStatusRef.current = null;
+      prevRoundIdRef.current = null;
+      setRoomState(null);
+      setIsSolo(false);
+      isSoloRef.current = false;
+      setRoomError(payload?.message || 'You were removed from the room.');
+      setScreen('lobby');
+    };
+
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
     socket.on('room:state', handleRoomState);
     socket.on('room:error', handleRoomError);
     socket.on('room:admin-effect', handleAdminEffect);
+    socket.on('room:admin-score-sync', handleAdminScoreSync);
+    socket.on('room:kicked', handleRoomKicked);
 
     if (socket.connected) {
       setIsSocketConnected(true);
@@ -460,6 +493,8 @@ export default function App() {
       socket.off('room:state', handleRoomState);
       socket.off('room:error', handleRoomError);
       socket.off('room:admin-effect', handleAdminEffect);
+      socket.off('room:admin-score-sync', handleAdminScoreSync);
+      socket.off('room:kicked', handleRoomKicked);
     };
   }, [beginLocalMatchState, clientId]);
 
@@ -593,15 +628,17 @@ export default function App() {
     return trimmed;
   };
 
-  const openAuthModal = (mode: 'login' | 'register' = 'login') => {
+  const openAuthModal = (mode: 'login' | 'register' = 'login', initialErr: string | null = null) => {
     setAuthModalMode(mode);
+    setAuthModalInitialError(initialErr);
     setAuthModalOpen(true);
   };
 
   const handleAuthSuccess = (
     token: string,
     user: AccountUser,
-    nextAdminSetupRequired?: boolean
+    nextAdminSetupRequired?: boolean,
+    nextEnvCodeConfigured?: boolean
   ) => {
     authTokenRef.current = token;
     setAuthToken(token);
@@ -609,16 +646,15 @@ export default function App() {
     if (typeof nextAdminSetupRequired === 'boolean') {
       setAdminSetupRequired(nextAdminSetupRequired);
     }
+    if (typeof nextEnvCodeConfigured === 'boolean') {
+      setEnvCodeConfigured(nextEnvCodeConfigured);
+    }
     setAuthRestoring(false);
     setCookieBlockedHint(false);
+    setAuthModalInitialError(null);
     setAuthModalOpen(false);
     setRoomError(null);
-    if (user.adminGateEligible && !user.isAdmin) {
-      setAdminGateMode('unlock');
-      setAdminGateOpen(true);
-    } else {
-      setAdminGateOpen(false);
-    }
+    setAdminGateOpen(false);
     authChannelRef.current?.postMessage({ type: 'auth:login', user });
     const socket = socketRef.current;
     if (socket) {
@@ -634,6 +670,9 @@ export default function App() {
           const data = await res.json().catch(() => null);
           if (typeof data?.adminSetupRequired === 'boolean') {
             setAdminSetupRequired(data.adminSetupRequired);
+          }
+          if (typeof data?.envCodeConfigured === 'boolean') {
+            setEnvCodeConfigured(data.envCodeConfigured);
           }
           if (authTokenRef.current === token && res.status === 401) {
             setCookieBlockedHint(true);
@@ -1079,6 +1118,23 @@ export default function App() {
     });
   };
 
+  const handleOpponentAction = (payload: {
+    targetClientId: string;
+    action: 'update-score' | 'kick';
+    score?: number;
+    correctCount?: number;
+    wrongCount?: number;
+    streak?: number;
+  }) => {
+    if (isSolo || !roomState) return;
+    socketRef.current?.emit('room:admin-player-action', {
+      roomId: roomState.roomId,
+      clientId,
+      authToken: authTokenRef.current ?? undefined,
+      ...payload,
+    });
+  };
+
   const handlePracticeMissedTopics = useCallback(
     (missedOps: MathOperation[]) => {
       const updated: RoomSettings = {
@@ -1351,40 +1407,25 @@ export default function App() {
                         onClick={handleOpenAdminStats}
                         className="font-semibold text-amber-300 hover:text-white underline underline-offset-2"
                       >
-                        Edit Stats
+                        Manage Accounts &amp; Stats
                       </button>
                     </div>
-                  ) : accountUser.adminGateEligible ? (
+                  ) : (
                     <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-xs">
-                      <span className="text-slate-400">Admin verification available</span>
+                      <span className="text-slate-400">Standard Account</span>
                       <button
                         type="button"
                         onClick={() => {
-                          setAdminGateMode('unlock');
+                          setAdminGateMode(adminSetupRequired ? 'setup' : 'unlock');
                           setAdminGateOpen(true);
                         }}
                         className="inline-flex items-center gap-1 font-bold text-amber-400 hover:text-amber-300"
                       >
                         <KeyRound className="h-3 w-3" />
-                        <span>Enter Admin Code</span>
+                        <span>Enter Admin Passcode</span>
                       </button>
                     </div>
-                  ) : adminSetupRequired ? (
-                    <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-xs">
-                      <span className="text-slate-400">Owner admin gate unconfigured</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAdminGateMode('setup');
-                          setAdminGateOpen(true);
-                        }}
-                        className="inline-flex items-center gap-1 font-bold text-amber-400 hover:text-amber-300"
-                      >
-                        <KeyRound className="h-3 w-3" />
-                        <span>Bind Owner Gate</span>
-                      </button>
-                    </div>
-                  ) : null}
+                  )}
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -1800,6 +1841,7 @@ export default function App() {
               streak={streak}
               onAdjustLiveStats={handleAdminAdjustLiveStats}
               onSendOpponentEffect={handleSendOpponentEffect}
+              onOpponentAction={handleOpponentAction}
             />
           )}
         </main>
@@ -1923,7 +1965,13 @@ export default function App() {
       <AuthModal
         isOpen={authModalOpen}
         initialMode={authModalMode}
-        onClose={() => setAuthModalOpen(false)}
+        initialError={authModalInitialError}
+        adminSetupRequired={adminSetupRequired}
+        envCodeConfigured={envCodeConfigured}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setAuthModalInitialError(null);
+        }}
         onSuccess={handleAuthSuccess}
       />
 
@@ -1933,6 +1981,7 @@ export default function App() {
           mode={adminGateMode}
           username={accountUser.username}
           authToken={authToken}
+          envCodeConfigured={envCodeConfigured}
           onClose={() => setAdminGateOpen(false)}
           onActivated={handleUserUpdated}
         />
