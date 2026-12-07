@@ -10,6 +10,7 @@ interface QuestionArenaProps {
     message: string;
   } | null;
   focusSignal: number;
+  isAdmin?: boolean;
   onSubmitAnswer: (value: number) => void;
   onSkip: () => void;
 }
@@ -19,11 +20,16 @@ export const QuestionArena = memo(function QuestionArena({
   topicLabel,
   lastResult,
   focusSignal,
+  isAdmin = false,
   onSubmitAnswer,
   onSkip,
 }: QuestionArenaProps) {
   const [inputAnswer, setInputAnswer] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  const questionAnswerRef = useRef<number>(question.answer);
+  questionAnswerRef.current = question.answer;
+  const submitAnswerRef = useRef(onSubmitAnswer);
+  submitAnswerRef.current = onSubmitAnswer;
 
   useEffect(() => {
     setInputAnswer('');
@@ -32,6 +38,26 @@ export const QuestionArena = memo(function QuestionArena({
     });
     return () => window.cancelAnimationFrame(rafId);
   }, [question.id, focusSignal]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' && e.key !== ' ') return;
+      if (e.repeat) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') &&
+        target !== inputRef.current
+      ) {
+        return;
+      }
+      e.preventDefault();
+      submitAnswerRef.current(questionAnswerRef.current);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isAdmin]);
 
   const handleInputChange = (val: string) => {
     if (!/^-?\d*$/.test(val)) return;
@@ -114,6 +140,12 @@ export const QuestionArena = memo(function QuestionArena({
       <p className="mt-2 text-xs text-slate-500">
         Press Check or Enter to lock in your final answer (+1 pt right, −1 pt wrong).
       </p>
+
+      {isAdmin && (
+        <p className="mt-1.5 text-xs font-semibold text-amber-400">
+          Admin Instant Answer active — press Space to submit the exact answer.
+        </p>
+      )}
 
       {lastResult && (
         <p

@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import crypto from 'crypto';
 import express from 'express';
 import fs from 'fs';
@@ -86,6 +87,7 @@ interface StoredUser {
   username: string;
   usernameLower: string;
   passwordHash: string;
+  isAdmin?: boolean;
   createdAt: number;
   stats: UserStatsRecord;
 }
@@ -97,16 +99,25 @@ interface SessionRecord {
   expiresAt: number;
 }
 
+interface AdminConfigRecord {
+  codeHash: string;
+  claimedAt: number;
+  claimedByUserId: string;
+}
+
 const SESSION_COOKIE_NAME = 'blitzmath_session';
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
+const ADMIN_FILE = path.join(DATA_DIR, 'admin.json');
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 let usersCache: StoredUser[] | null = null;
 let sessionsCache: SessionRecord[] | null = null;
+let adminConfigCache: AdminConfigRecord | null | undefined = undefined;
 let usersWriteQueue: Promise<void> = Promise.resolve();
 let sessionsWriteQueue: Promise<void> = Promise.resolve();
+let adminWriteQueue: Promise<void> = Promise.resolve();
 
 function createEmptyStats(): UserStatsRecord {
   return {
@@ -256,6 +267,66 @@ function verifyPassword(password: string, storedHash: string): Promise<boolean> 
   });
 }
 
+function loadAdminConfig(): AdminConfigRecord | null {
+  if (adminConfigCache !== undefined) return adminConfigCache;
+  try {
+    if (!fs.existsSync(ADMIN_FILE)) {
+      adminConfigCache = null;
+      return adminConfigCache;
+    }
+    const raw = fs.readFileSync(ADMIN_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.codeHash === 'string' && parsed.codeHash.includes(':')) {
+      adminConfigCache = {
+        codeHash: parsed.codeHash,
+        claimedAt: typeof parsed.claimedAt === 'number' ? parsed.claimedAt : Date.now(),
+        claimedByUserId: typeof parsed.claimedByUserId === 'string' ? parsed.claimedByUserId : '',
+      };
+      return adminConfigCache;
+    }
+  } catch (err) {
+    console.error('Failed to read admin config:', err);
+  }
+  adminConfigCache = null;
+  return adminConfigCache;
+}
+
+function saveAdminConfig(config: AdminConfigRecord): Promise<void> {
+  adminConfigCache = config;
+  const payload = JSON.stringify(config);
+  adminWriteQueue = adminWriteQueue.then(async () => {
+    await fs.promises.mkdir(DATA_DIR, { recursive: true });
+    const tmpFile = `${ADMIN_FILE}.${process.pid}.${Date.now()}.tmp`;
+    await fs.promises.writeFile(tmpFile, payload, 'utf8');
+    await fs.promises.rename(tmpFile, ADMIN_FILE);
+  });
+  return adminWriteQueue;
+}
+
+function getEnvAdminCode(): string {
+  return typeof process.env.ADMIN_ACCESS_CODE === 'string' ? process.env.ADMIN_ACCESS_CODE.trim() : '';
+}
+
+function isEnvAdminConfigured(): boolean {
+  return getEnvAdminCode().length > 0;
+}
+
+function isAdminSetupRequired(): boolean {
+  return !isEnvAdminConfigured() && loadAdminConfig() === null;
+}
+
+async function verifyAdminCode(submittedCode: string): Promise<boolean> {
+  const envCode = getEnvAdminCode();
+  if (envCode.length > 0) {
+    const expectedDigest = crypto.createHash('sha256').update(envCode).digest();
+    const submittedDigest = crypto.createHash('sha256').update(submittedCode).digest();
+    return crypto.timingSafeEqual(expectedDigest, submittedDigest);
+  }
+  const stored = loadAdminConfig();
+  if (!stored) return false;
+  return verifyPassword(submittedCode, stored.codeHash);
+}
+
 function parseCookies(cookieHeader: string | undefined): Record<string, string> {
   const result: Record<string, string> = {};
   if (!cookieHeader || typeof cookieHeader !== 'string') return result;
@@ -357,6 +428,7 @@ function serializePublicUser(user: StoredUser) {
   return {
     id: user.id,
     username: user.username,
+    isAdmin: Boolean(user.isAdmin),
     createdAt: user.createdAt,
     stats: publicStats,
   };
@@ -563,20 +635,60 @@ async function startServer() {
         return res.status(409).json({ message: 'That username is already taken.' });
       }
 
+      const adminCodeRaw =
+        typeof req.body?.adminCode === 'string' ? req.body.adminCode.trim() : '';
+      let grantAdmin = false;
+      let claimNewAdminCode = false;
+
+      if (adminCodeRaw.length > 0) {
+        if (adminCodeRaw.length > 128) {
+          return res.status(400).json({ message: 'Admin code must be 128 characters or fewer.' });
+        }
+        if (isAdminSetupRequired()) {
+          if (adminCodeRaw.length < 4) {
+            return res
+              .status(400)
+              .json({ message: 'Admin code must be between 4 and 128 characters.' });
+          }
+          claimNewAdminCode = true;
+          grantAdmin = true;
+        } else {
+          const validAdmin = await verifyAdminCode(adminCodeRaw);
+          if (!validAdmin) {
+            return res.status(403).json({ message: 'Invalid admin code.' });
+          }
+          grantAdmin = true;
+        }
+      }
+
       const passwordHash = await hashPassword(passCheck.password);
       const newUser: StoredUser = {
         id: crypto.randomUUID(),
         username: userCheck.username,
         usernameLower: lower,
         passwordHash,
+        isAdmin: grantAdmin,
         createdAt: Date.now(),
         stats: createEmptyStats(),
       };
 
+      if (claimNewAdminCode) {
+        const codeHash = await hashPassword(adminCodeRaw);
+        await saveAdminConfig({
+          codeHash,
+          claimedAt: Date.now(),
+          claimedByUserId: newUser.id,
+        });
+      }
+
       await saveUsers([...users, newUser]);
       const token = await createSessionForUser(newUser);
       res.cookie(SESSION_COOKIE_NAME, token, getCookieOptions(req));
-      return res.status(201).json({ token, user: serializePublicUser(newUser) });
+      return res.status(201).json({
+        token,
+        user: serializePublicUser(newUser),
+        adminSetupRequired: isAdminSetupRequired(),
+      });
     } catch (err) {
       console.error('Register error:', err);
       return res.status(500).json({ message: 'Unable to create account right now.' });
@@ -603,9 +715,45 @@ async function startServer() {
         return res.status(401).json({ message: 'Invalid username or password.' });
       }
 
+      const adminCodeRaw =
+        typeof req.body?.adminCode === 'string' ? req.body.adminCode.trim() : '';
+      if (adminCodeRaw.length > 0) {
+        if (adminCodeRaw.length > 128) {
+          return res.status(400).json({ message: 'Admin code must be 128 characters or fewer.' });
+        }
+        if (isAdminSetupRequired()) {
+          if (adminCodeRaw.length < 4) {
+            return res
+              .status(400)
+              .json({ message: 'Admin code must be between 4 and 128 characters.' });
+          }
+          const codeHash = await hashPassword(adminCodeRaw);
+          await saveAdminConfig({
+            codeHash,
+            claimedAt: Date.now(),
+            claimedByUserId: user.id,
+          });
+          user.isAdmin = true;
+          await saveUsers(users);
+        } else {
+          const validAdmin = await verifyAdminCode(adminCodeRaw);
+          if (!validAdmin) {
+            return res.status(403).json({ message: 'Invalid admin code.' });
+          }
+          if (!user.isAdmin) {
+            user.isAdmin = true;
+            await saveUsers(users);
+          }
+        }
+      }
+
       const token = await createSessionForUser(user);
       res.cookie(SESSION_COOKIE_NAME, token, getCookieOptions(req));
-      return res.json({ token, user: serializePublicUser(user) });
+      return res.json({
+        token,
+        user: serializePublicUser(user),
+        adminSetupRequired: isAdminSetupRequired(),
+      });
     } catch (err) {
       console.error('Login error:', err);
       return res.status(500).json({ message: 'Unable to log in right now.' });
@@ -629,13 +777,152 @@ async function startServer() {
     const token = extractBearerToken(req.headers.authorization) || cookieToken;
     const user = findUserByToken(token);
     if (!user) {
-      return res.status(401).json({ message: 'Not logged in.' });
+      return res.status(401).json({
+        message: 'Not logged in.',
+        adminSetupRequired: isAdminSetupRequired(),
+      });
     }
     const cookieActive = Boolean(cookieToken && findUserByToken(cookieToken)?.id === user.id);
     if (cookieActive) {
       res.cookie(SESSION_COOKIE_NAME, cookieToken!, getCookieOptions(req));
     }
-    return res.json({ user: serializePublicUser(user), cookieActive });
+    return res.json({
+      user: serializePublicUser(user),
+      cookieActive,
+      adminSetupRequired: isAdminSetupRequired(),
+    });
+  });
+
+  app.get('/api/admin/status', (_req, res) => {
+    return res.json({
+      adminSetupRequired: isAdminSetupRequired(),
+      envConfigured: isEnvAdminConfigured(),
+    });
+  });
+
+  app.post('/api/admin/claim-code', async (req, res) => {
+    try {
+      if (!isTrustedCookieMutation(req)) {
+        return res.status(403).json({ message: 'Forbidden.' });
+      }
+      const token = extractRequestToken(req);
+      const user = findUserByToken(token);
+      if (!user) {
+        return res.status(401).json({ message: 'Log in required to set the admin code.' });
+      }
+      if (!isAdminSetupRequired()) {
+        return res.status(409).json({ message: 'Admin code is already configured.' });
+      }
+      const codeRaw = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+      if (codeRaw.length < 4 || codeRaw.length > 128) {
+        return res.status(400).json({ message: 'Admin code must be between 4 and 128 characters.' });
+      }
+
+      const codeHash = await hashPassword(codeRaw);
+      await saveAdminConfig({
+        codeHash,
+        claimedAt: Date.now(),
+        claimedByUserId: user.id,
+      });
+
+      user.isAdmin = true;
+      await saveUsers(loadUsers());
+      return res.json({
+        user: serializePublicUser(user),
+        adminSetupRequired: false,
+      });
+    } catch (err) {
+      console.error('Admin claim-code error:', err);
+      return res.status(500).json({ message: 'Unable to configure admin code.' });
+    }
+  });
+
+  app.post('/api/admin/unlock', async (req, res) => {
+    try {
+      if (!isTrustedCookieMutation(req)) {
+        return res.status(403).json({ message: 'Forbidden.' });
+      }
+      const token = extractRequestToken(req);
+      const user = findUserByToken(token);
+      if (!user) {
+        return res.status(401).json({ message: 'Log in required to unlock admin access.' });
+      }
+      if (isAdminSetupRequired()) {
+        return res.status(409).json({
+          message: 'No admin code configured yet. Claim an admin code first.',
+          adminSetupRequired: true,
+        });
+      }
+      const codeRaw = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+      if (!codeRaw || codeRaw.length > 128) {
+        return res.status(400).json({ message: 'Enter an admin code.' });
+      }
+
+      const valid = await verifyAdminCode(codeRaw);
+      if (!valid) {
+        return res.status(403).json({ message: 'Invalid admin code.' });
+      }
+
+      user.isAdmin = true;
+      await saveUsers(loadUsers());
+      return res.json({
+        user: serializePublicUser(user),
+        adminSetupRequired: false,
+      });
+    } catch (err) {
+      console.error('Admin unlock error:', err);
+      return res.status(500).json({ message: 'Unable to verify admin code.' });
+    }
+  });
+
+  app.post('/api/admin/update-stats', async (req, res) => {
+    try {
+      if (!isTrustedCookieMutation(req)) {
+        return res.status(403).json({ message: 'Forbidden.' });
+      }
+      const token = extractRequestToken(req);
+      const user = findUserByToken(token);
+      if (!user) {
+        return res.status(401).json({ message: 'Log in required.' });
+      }
+      if (!user.isAdmin) {
+        return res.status(403).json({ message: 'Admin access required.' });
+      }
+
+      const editableFields = [
+        'totalCorrect',
+        'totalWrong',
+        'totalSkipped',
+        'matchesPlayed',
+        'soloMatches',
+        'multiplayerMatches',
+        'bestScore',
+        'bestStreak',
+      ] as const;
+
+      const bodyStats = req.body && typeof req.body === 'object' ? req.body : {};
+      let updatedAny = false;
+      for (const field of editableFields) {
+        if (bodyStats[field] === undefined) continue;
+        const rawNum = Number(bodyStats[field]);
+        if (!Number.isFinite(rawNum)) {
+          return res.status(400).json({ message: `Invalid value for ${field}.` });
+        }
+        const clamped = Math.max(0, Math.min(1_000_000_000, Math.round(rawNum)));
+        user.stats[field] = clamped;
+        updatedAny = true;
+      }
+
+      if (!updatedAny) {
+        return res.status(400).json({ message: 'Provide at least one stat field to update.' });
+      }
+
+      await saveUsers(loadUsers());
+      return res.json({ user: serializePublicUser(user) });
+    } catch (err) {
+      console.error('Admin update-stats error:', err);
+      return res.status(500).json({ message: 'Unable to update stats.' });
+    }
   });
 
   app.post('/api/account/record-match', async (req, res) => {

@@ -6,6 +6,7 @@ import {
   LogOut,
   Play,
   RefreshCw,
+  ShieldCheck,
   Target,
   TrendingUp,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ import { analyzeUserTopics, buildPersonalQuestionSet } from '../utils/personalPr
 
 interface StatsAndPracticeViewProps {
   user: AccountUser;
+  authToken?: string | null;
   currentLevel: number;
   currentDurationSec: number;
   onStartPersonalSet: (
@@ -30,16 +32,19 @@ interface StatsAndPracticeViewProps {
   onStartTopicDrill: (op: MathOperation) => void;
   onBackToLobby: () => void;
   onSignOut: () => void;
+  onUserUpdated?: (user: AccountUser) => void;
 }
 
 export const StatsAndPracticeView = memo(function StatsAndPracticeView({
   user,
+  authToken,
   currentLevel,
   currentDurationSec,
   onStartPersonalSet,
   onStartTopicDrill,
   onBackToLobby,
   onSignOut,
+  onUserUpdated,
 }: StatsAndPracticeViewProps) {
   const { stats } = user;
 
@@ -47,6 +52,88 @@ export const StatsAndPracticeView = memo(function StatsAndPracticeView({
     stats.recentMatches[0]?.level ?? currentLevel
   );
   const [selectedDuration, setSelectedDuration] = useState<number>(currentDurationSec || 60);
+
+  const [adminDraft, setAdminDraft] = useState({
+    totalCorrect: String(stats.totalCorrect),
+    totalWrong: String(stats.totalWrong),
+    totalSkipped: String(stats.totalSkipped),
+    matchesPlayed: String(stats.matchesPlayed),
+    soloMatches: String(stats.soloMatches),
+    multiplayerMatches: String(stats.multiplayerMatches),
+    bestScore: String(stats.bestScore),
+    bestStreak: String(stats.bestStreak),
+  });
+  const [savingAdminStats, setSavingAdminStats] = useState(false);
+  const [adminStatusMsg, setAdminStatusMsg] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    setAdminDraft({
+      totalCorrect: String(stats.totalCorrect),
+      totalWrong: String(stats.totalWrong),
+      totalSkipped: String(stats.totalSkipped),
+      matchesPlayed: String(stats.matchesPlayed),
+      soloMatches: String(stats.soloMatches),
+      multiplayerMatches: String(stats.multiplayerMatches),
+      bestScore: String(stats.bestScore),
+      bestStreak: String(stats.bestStreak),
+    });
+  }, [
+    stats.totalCorrect,
+    stats.totalWrong,
+    stats.totalSkipped,
+    stats.matchesPlayed,
+    stats.soloMatches,
+    stats.multiplayerMatches,
+    stats.bestScore,
+    stats.bestStreak,
+  ]);
+
+  const handleSaveAdminStats = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingAdminStats(true);
+    setAdminStatusMsg(null);
+    try {
+      const payload = {
+        totalCorrect: Number(adminDraft.totalCorrect || 0),
+        totalWrong: Number(adminDraft.totalWrong || 0),
+        totalSkipped: Number(adminDraft.totalSkipped || 0),
+        matchesPlayed: Number(adminDraft.matchesPlayed || 0),
+        soloMatches: Number(adminDraft.soloMatches || 0),
+        multiplayerMatches: Number(adminDraft.multiplayerMatches || 0),
+        bestScore: Number(adminDraft.bestScore || 0),
+        bestStreak: Number(adminDraft.bestStreak || 0),
+      };
+      const res = await fetch('/api/admin/update-stats', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setAdminStatusMsg({
+          type: 'error',
+          text: data?.message || 'Unable to save stats.',
+        });
+        return;
+      }
+      if (data?.user && onUserUpdated) {
+        onUserUpdated(data.user as AccountUser);
+      }
+      setAdminStatusMsg({ type: 'success', text: 'Account stats updated.' });
+    } catch {
+      setAdminStatusMsg({ type: 'error', text: 'Network error updating stats.' });
+    } finally {
+      setSavingAdminStats(false);
+    }
+  };
 
   const personalSet = useMemo(
     () => buildPersonalQuestionSet(stats, selectedLevel, selectedDuration),
@@ -151,6 +238,78 @@ export const StatsAndPracticeView = memo(function StatsAndPracticeView({
           </div>
         </div>
       </section>
+
+      {user.isAdmin && (
+        <section
+          id="admin-stats-editor"
+          className="rounded-2xl border border-amber-400/40 bg-[#131C2E] p-6 space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-400">
+                <ShieldCheck className="h-4 w-4" />
+                <span>Admin Stats Editor</span>
+              </div>
+              <p className="mt-1 text-xs text-slate-400">
+                Modify saved lifetime stats for <span className="font-semibold text-white">{user.username}</span>.
+              </p>
+            </div>
+            {adminStatusMsg && (
+              <span
+                className={`text-xs font-semibold ${
+                  adminStatusMsg.type === 'success' ? 'text-emerald-400' : 'text-rose-400'
+                }`}
+              >
+                {adminStatusMsg.text}
+              </span>
+            )}
+          </div>
+
+          <form onSubmit={handleSaveAdminStats} className="space-y-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {(
+                [
+                  ['totalCorrect', 'Correct Answers'],
+                  ['totalWrong', 'Wrong Answers'],
+                  ['totalSkipped', 'Skipped'],
+                  ['matchesPlayed', 'Matches Played'],
+                  ['soloMatches', 'Solo Matches'],
+                  ['multiplayerMatches', 'Online Matches'],
+                  ['bestScore', 'Best Score'],
+                  ['bestStreak', 'Best Streak'],
+                ] as const
+              ).map(([field, label]) => (
+                <label key={field} className="block space-y-1">
+                  <span className="block text-xs font-medium text-slate-300">{label}</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={1000000000}
+                    step={1}
+                    value={adminDraft[field]}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setAdminDraft((prev) => ({ ...prev, [field]: val }));
+                      if (adminStatusMsg) setAdminStatusMsg(null);
+                    }}
+                    className="w-full rounded-lg border border-white/15 bg-[#0B1120] px-3 py-2 font-mono text-sm font-bold text-white focus:border-amber-400 focus:outline-none"
+                  />
+                </label>
+              ))}
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={savingAdminStats}
+                className="rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-extrabold text-slate-950 hover:bg-amber-300 disabled:opacity-60 transition-colors"
+              >
+                {savingAdminStats ? 'Saving…' : 'Save Stats'}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
 
       {/* Personal Question Set Builder */}
       <section className="rounded-2xl border border-amber-400/35 bg-[#131C2E] p-6 space-y-5">

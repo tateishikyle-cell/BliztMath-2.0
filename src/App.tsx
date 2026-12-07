@@ -19,6 +19,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { AccountAdminCodeBox } from './components/AccountAdminCodeBox';
 import { AuthModal } from './components/AuthModal';
 import { DifficultyAndTopicsPanel } from './components/DifficultyAndTopicsPanel';
 import { MatchCountdown } from './components/MatchCountdown';
@@ -83,6 +84,7 @@ export default function App() {
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [authRestoring, setAuthRestoring] = useState(true);
   const [cookieBlockedHint, setCookieBlockedHint] = useState(false);
+  const [adminSetupRequired, setAdminSetupRequired] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
   const [isPersonalPractice, setIsPersonalPractice] = useState(false);
@@ -238,6 +240,10 @@ export default function App() {
           headers: currentToken ? { Authorization: `Bearer ${currentToken}` } : undefined,
         });
         if (cancelled) return;
+        const data = await res.json().catch(() => null);
+        if (!cancelled && typeof data?.adminSetupRequired === 'boolean') {
+          setAdminSetupRequired(data.adminSetupRequired);
+        }
         if (res.status === 401) {
           authTokenRef.current = null;
           setAuthToken(null);
@@ -246,7 +252,6 @@ export default function App() {
           return;
         }
         if (!res.ok) return;
-        const data = await res.json().catch(() => null);
         if (!cancelled && data?.user) {
           setAccountUser(data.user as AccountUser);
           if (typeof data.cookieActive === 'boolean') {
@@ -547,10 +552,17 @@ export default function App() {
     setAuthModalOpen(true);
   };
 
-  const handleAuthSuccess = (token: string, user: AccountUser) => {
+  const handleAuthSuccess = (
+    token: string,
+    user: AccountUser,
+    nextAdminSetupRequired?: boolean
+  ) => {
     authTokenRef.current = token;
     setAuthToken(token);
     setAccountUser(user);
+    if (typeof nextAdminSetupRequired === 'boolean') {
+      setAdminSetupRequired(nextAdminSetupRequired);
+    }
     setAuthRestoring(false);
     setCookieBlockedHint(false);
     setAuthModalOpen(false);
@@ -566,7 +578,11 @@ export default function App() {
         credentials: 'include',
         cache: 'no-store',
       })
-        .then((res) => {
+        .then(async (res) => {
+          const data = await res.json().catch(() => null);
+          if (typeof data?.adminSetupRequired === 'boolean') {
+            setAdminSetupRequired(data.adminSetupRequired);
+          }
           if (authTokenRef.current === token && res.status === 401) {
             setCookieBlockedHint(true);
           } else if (res.ok) {
@@ -576,6 +592,24 @@ export default function App() {
         .catch(() => {});
     }, 120);
   };
+
+  const handleUserUpdated = useCallback((updatedUser: AccountUser) => {
+    setAccountUser(updatedUser);
+    setAdminSetupRequired(false);
+    authChannelRef.current?.postMessage({ type: 'auth:login', user: updatedUser });
+  }, []);
+
+  const handleOpenAdminStats = useCallback(() => {
+    if (!isSoloRef.current && activeRoomIdRef.current) {
+      socketRef.current?.emit('room:leave', {
+        roomId: activeRoomIdRef.current,
+        clientId,
+      });
+      setRoomState(null);
+      activeRoomIdRef.current = null;
+    }
+    setScreen('stats');
+  }, [clientId]);
 
   const handleSignOut = () => {
     if (!isSolo && activeRoomIdRef.current) {
@@ -1204,6 +1238,14 @@ export default function App() {
                       <span>Personal Set</span>
                     </button>
                   </div>
+
+                  <AccountAdminCodeBox
+                    accountUser={accountUser}
+                    authToken={authToken}
+                    adminSetupRequired={adminSetupRequired}
+                    onAdminUnlocked={handleUserUpdated}
+                    onOpenAdminStats={handleOpenAdminStats}
+                  />
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -1355,12 +1397,14 @@ export default function App() {
       {screen === 'stats' && accountUser && (
         <StatsAndPracticeView
           user={accountUser}
+          authToken={authToken}
           currentLevel={localSettings.level}
           currentDurationSec={localSettings.durationSec}
           onStartPersonalSet={handleStartPersonalSet}
           onStartTopicDrill={handleStartTopicDrill}
           onBackToLobby={handleLeaveToLobby}
           onSignOut={handleSignOut}
+          onUserUpdated={handleUserUpdated}
         />
       )}
 
@@ -1598,6 +1642,7 @@ export default function App() {
             topicLabel={currentTopicMeta?.label ?? 'Arithmetic'}
             lastResult={lastResult}
             focusSignal={focusSignal}
+            isAdmin={Boolean(accountUser?.isAdmin)}
             onSubmitAnswer={handleSubmitNumeric}
             onSkip={handleSkipQuestion}
           />
@@ -1722,6 +1767,7 @@ export default function App() {
       <AuthModal
         isOpen={authModalOpen}
         initialMode={authModalMode}
+        adminSetupRequired={adminSetupRequired}
         onClose={() => setAuthModalOpen(false)}
         onSuccess={handleAuthSuccess}
       />

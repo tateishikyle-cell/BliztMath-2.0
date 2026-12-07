@@ -163,6 +163,7 @@ export interface UserStats {
 export interface AccountUser {
   id: string;
   username: string;
+  isAdmin?: boolean;
   createdAt: number;
   stats: UserStats;
 }
