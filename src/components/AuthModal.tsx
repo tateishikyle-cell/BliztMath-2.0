@@ -1,11 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff, KeyRound, Lock, User, X } from 'lucide-react';
+import { Eye, EyeOff, Lock, User, X } from 'lucide-react';
 import { AccountUser } from '../types/game';
 
 interface AuthModalProps {
   isOpen: boolean;
   initialMode?: 'login' | 'register';
-  adminSetupRequired?: boolean;
   onClose: () => void;
   onSuccess: (token: string, user: AccountUser, adminSetupRequired?: boolean) => void;
 }
@@ -13,14 +12,12 @@ interface AuthModalProps {
 export function AuthModal({
   isOpen,
   initialMode = 'login',
-  adminSetupRequired = false,
   onClose,
   onSuccess,
 }: AuthModalProps) {
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [adminCode, setAdminCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +28,6 @@ export function AuthModal({
       setMode(initialMode);
       setError(null);
       setPassword('');
-      setAdminCode('');
       window.setTimeout(() => usernameRef.current?.focus(), 40);
     }
   }, [isOpen, initialMode]);
@@ -68,7 +64,6 @@ export function AuthModal({
         await document.requestStorageAccess().catch(() => {});
       }
       const endpoint = mode === 'register' ? '/api/auth/register' : '/api/auth/login';
-      const trimmedAdminCode = adminCode.trim();
       const res = await fetch(endpoint, {
         method: 'POST',
         credentials: 'include',
@@ -79,7 +74,6 @@ export function AuthModal({
         body: JSON.stringify({
           username: cleanUser,
           password,
-          ...(trimmedAdminCode ? { adminCode: trimmedAdminCode } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -216,32 +210,6 @@ export function AuthModal({
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="auth-admin-code" className="block text-xs font-semibold text-slate-300 mb-1.5">
-              Admin Code (Optional)
-            </label>
-            <div className="relative">
-              <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-              <input
-                id="auth-admin-code"
-                type="password"
-                autoComplete="off"
-                maxLength={128}
-                value={adminCode}
-                onChange={(e) => {
-                  setAdminCode(e.target.value);
-                  if (error) setError(null);
-                }}
-                placeholder={
-                  adminSetupRequired
-                    ? 'Enter your admin code to set & unlock'
-                    : 'Enter admin code to unlock Admin Mode'
-                }
-                className="w-full rounded-xl border border-white/15 bg-[#0B1120] py-2.5 pl-10 pr-4 font-mono text-sm font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
-              />
             </div>
           </div>
 

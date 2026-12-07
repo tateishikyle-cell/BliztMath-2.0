@@ -6,11 +6,13 @@ import {
   Copy,
   ExternalLink,
   Home,
+  KeyRound,
   Lock,
   LogIn,
   LogOut,
   Play,
   RotateCcw,
+  ShieldCheck,
   SlidersHorizontal,
   Target,
   Trophy,
@@ -19,7 +21,8 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { AccountAdminCodeBox } from './components/AccountAdminCodeBox';
+import { AdminCodeGateModal } from './components/AdminCodeGateModal';
+import { AdminLiveControls } from './components/AdminLiveControls';
 import { AuthModal } from './components/AuthModal';
 import { DifficultyAndTopicsPanel } from './components/DifficultyAndTopicsPanel';
 import { MatchCountdown } from './components/MatchCountdown';
@@ -28,6 +31,9 @@ import { QuestionArena } from './components/QuestionArena';
 import { StatsAndPracticeView } from './components/StatsAndPracticeView';
 import {
   AccountUser,
+  AdminCustomQuestionPayload,
+  AdminHardQuestionPreset,
+  AdminOpponentEffect,
   MathOperation,
   MathQuestion,
   QuestionReviewItem,
@@ -36,6 +42,7 @@ import {
 } from './types/game';
 import {
   buildRoomSettingsFromLevel,
+  generateHardPresetQuestion,
   generateQuestion,
   MAX_DIFFICULTY_LEVEL,
   OPERATION_CATALOG,
@@ -85,6 +92,9 @@ export default function App() {
   const [authRestoring, setAuthRestoring] = useState(true);
   const [cookieBlockedHint, setCookieBlockedHint] = useState(false);
   const [adminSetupRequired, setAdminSetupRequired] = useState(false);
+  const [adminGateOpen, setAdminGateOpen] = useState(false);
+  const [adminGateMode, setAdminGateMode] = useState<'unlock' | 'setup'>('unlock');
+  const [opponentEffect, setOpponentEffect] = useState<AdminOpponentEffect | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
   const [isPersonalPractice, setIsPersonalPractice] = useState(false);
@@ -141,6 +151,8 @@ export default function App() {
   const matchKeyRef = useRef<string>(`match-${Date.now()}`);
   const recordedMatchKeyRef = useRef<string | null>(null);
   const maxStreakRef = useRef<number>(0);
+  const opponentEffectRef = useRef<AdminOpponentEffect | null>(null);
+  const lastHandledEffectSeqRef = useRef<number>(0);
   const localScoreStatsRef = useRef({
     score: 0,
     correctCount: 0,
@@ -216,6 +228,9 @@ export default function App() {
       setQuestionNumber(1);
       setReviewItems([]);
       setLastResult(null);
+      opponentEffectRef.current = null;
+      lastHandledEffectSeqRef.current = 0;
+      setOpponentEffect(null);
       setQuestion(generateQuestion(settingsToUse, topicWeights));
       questionStartedAtRef.current = Date.now();
       endsAtRef.current = targetEndsAt;
@@ -360,6 +375,9 @@ export default function App() {
       prevRoundIdRef.current = nextRoom.roundId;
 
       if (nextRoom.status === 'waiting') {
+        opponentEffectRef.current = null;
+        lastHandledEffectSeqRef.current = 0;
+        setOpponentEffect(null);
         if (finishFallbackTimerRef.current !== null) {
           window.clearTimeout(finishFallbackTimerRef.current);
           finishFallbackTimerRef.current = null;
@@ -387,6 +405,9 @@ export default function App() {
           window.clearTimeout(finishFallbackTimerRef.current);
           finishFallbackTimerRef.current = null;
         }
+        opponentEffectRef.current = null;
+        lastHandledEffectSeqRef.current = 0;
+        setOpponentEffect(null);
         endsAtRef.current = null;
         setEndsAt(null);
         setScreen('gameover');
@@ -400,10 +421,34 @@ export default function App() {
       setRoomError(payload.message || 'Unable to join room.');
     };
 
+    const handleAdminEffect = (effect: AdminOpponentEffect) => {
+      if (!effect || (effect.targetClientId !== 'ALL' && effect.targetClientId !== clientId)) {
+        return;
+      }
+      opponentEffectRef.current = effect;
+      setOpponentEffect(effect);
+      if (effect.seq !== lastHandledEffectSeqRef.current) {
+        lastHandledEffectSeqRef.current = effect.seq;
+        if (effect.forcedPreset) {
+          setQuestion(generateHardPresetQuestion(effect.forcedPreset, effect.customQuestion));
+          questionStartedAtRef.current = Date.now();
+          setFocusSignal((s) => s + 1);
+          if (effect.forcedPreset === 'custom') {
+            opponentEffectRef.current = {
+              ...effect,
+              forcedPreset: null,
+              customQuestion: null,
+            };
+          }
+        }
+      }
+    };
+
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
     socket.on('room:state', handleRoomState);
     socket.on('room:error', handleRoomError);
+    socket.on('room:admin-effect', handleAdminEffect);
 
     if (socket.connected) {
       setIsSocketConnected(true);
@@ -414,6 +459,7 @@ export default function App() {
       socket.off('disconnect', handleDisconnect);
       socket.off('room:state', handleRoomState);
       socket.off('room:error', handleRoomError);
+      socket.off('room:admin-effect', handleAdminEffect);
     };
   }, [beginLocalMatchState, clientId]);
 
@@ -567,6 +613,12 @@ export default function App() {
     setCookieBlockedHint(false);
     setAuthModalOpen(false);
     setRoomError(null);
+    if (user.adminGateEligible && !user.isAdmin) {
+      setAdminGateMode('unlock');
+      setAdminGateOpen(true);
+    } else {
+      setAdminGateOpen(false);
+    }
     authChannelRef.current?.postMessage({ type: 'auth:login', user });
     const socket = socketRef.current;
     if (socket) {
@@ -628,6 +680,10 @@ export default function App() {
     prevStatusRef.current = null;
     prevRoundIdRef.current = null;
     personalWeightsRef.current = undefined;
+    opponentEffectRef.current = null;
+    lastHandledEffectSeqRef.current = 0;
+    setOpponentEffect(null);
+    setAdminGateOpen(false);
     setRoomState(null);
     setIsSolo(false);
     isSoloRef.current = false;
@@ -880,6 +936,14 @@ export default function App() {
     }
   };
 
+  const generateNextQuestion = () => {
+    const preset = opponentEffectRef.current?.forcedPreset;
+    if (preset && preset !== 'custom') {
+      return generateHardPresetQuestion(preset);
+    }
+    return generateQuestion(activeSettings, personalWeightsRef.current);
+  };
+
   const recordAnswerAndAdvance = (
     status: 'correct' | 'wrong' | 'skipped',
     userVal: number | null
@@ -920,7 +984,7 @@ export default function App() {
         message: `Correct! ${question.shortSummary ?? question.expression} = ${question.answer} (+1 pt)`,
       });
       setQuestionNumber((n) => n + 1);
-      setQuestion(generateQuestion(activeSettings, personalWeightsRef.current));
+      setQuestion(generateNextQuestion());
       questionStartedAtRef.current = Date.now();
       emitScoreUpdate(nextStats);
     } else if (status === 'skipped') {
@@ -936,7 +1000,7 @@ export default function App() {
         message: `Skipped: ${question.shortSummary ?? question.expression} = ${question.answer}`,
       });
       setQuestionNumber((n) => n + 1);
-      setQuestion(generateQuestion(activeSettings, personalWeightsRef.current));
+      setQuestion(generateNextQuestion());
       questionStartedAtRef.current = Date.now();
       emitScoreUpdate(nextStats);
     } else {
@@ -955,7 +1019,7 @@ export default function App() {
         message: `Wrong (${userVal}) — Answer was ${question.answer} (−1 pt)`,
       });
       setQuestionNumber((n) => n + 1);
-      setQuestion(generateQuestion(activeSettings, personalWeightsRef.current));
+      setQuestion(generateNextQuestion());
       questionStartedAtRef.current = Date.now();
       emitScoreUpdate(nextStats);
     }
@@ -967,7 +1031,11 @@ export default function App() {
   currentQuestionAnswerRef.current = question.answer;
 
   const handleSubmitNumeric = useCallback((parsed: number) => {
-    if (parsed === currentQuestionAnswerRef.current) {
+    const target = currentQuestionAnswerRef.current;
+    const isMatch = Number.isInteger(target)
+      ? parsed === target
+      : Math.abs(parsed - target) < 0.005;
+    if (isMatch) {
       recordAnswerRef.current('correct', parsed);
     } else {
       recordAnswerRef.current('wrong', parsed);
@@ -977,6 +1045,39 @@ export default function App() {
   const handleSkipQuestion = useCallback(() => {
     recordAnswerRef.current('skipped', null);
   }, []);
+
+  const handleAdminAdjustLiveStats = (nextStats: {
+    score: number;
+    correctCount: number;
+    wrongCount: number;
+    streak: number;
+  }) => {
+    if (nextStats.streak > maxStreakRef.current) {
+      maxStreakRef.current = nextStats.streak;
+    }
+    setMyScore(nextStats.score);
+    setCorrectCount(nextStats.correctCount);
+    setWrongCount(nextStats.wrongCount);
+    setStreak(nextStats.streak);
+    emitScoreUpdate(nextStats);
+  };
+
+  const handleSendOpponentEffect = (effect: {
+    targetClientId: string;
+    lagMs: number;
+    frozen: boolean;
+    stopped: boolean;
+    forcedPreset: AdminHardQuestionPreset | null;
+    customQuestion?: AdminCustomQuestionPayload | null;
+  }) => {
+    if (isSolo || !roomState) return;
+    socketRef.current?.emit('room:admin-effect', {
+      roomId: roomState.roomId,
+      clientId,
+      authToken: authTokenRef.current ?? undefined,
+      ...effect,
+    });
+  };
 
   const handlePracticeMissedTopics = useCallback(
     (missedOps: MathOperation[]) => {
@@ -1239,13 +1340,51 @@ export default function App() {
                     </button>
                   </div>
 
-                  <AccountAdminCodeBox
-                    accountUser={accountUser}
-                    authToken={authToken}
-                    adminSetupRequired={adminSetupRequired}
-                    onAdminUnlocked={handleUserUpdated}
-                    onOpenAdminStats={handleOpenAdminStats}
-                  />
+                  {accountUser.isAdmin ? (
+                    <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-xs">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-amber-400">
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        <span>Admin Mode Active</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleOpenAdminStats}
+                        className="font-semibold text-amber-300 hover:text-white underline underline-offset-2"
+                      >
+                        Edit Stats
+                      </button>
+                    </div>
+                  ) : accountUser.adminGateEligible ? (
+                    <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-xs">
+                      <span className="text-slate-400">Admin verification available</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAdminGateMode('unlock');
+                          setAdminGateOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 font-bold text-amber-400 hover:text-amber-300"
+                      >
+                        <KeyRound className="h-3 w-3" />
+                        <span>Enter Admin Code</span>
+                      </button>
+                    </div>
+                  ) : adminSetupRequired ? (
+                    <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-xs">
+                      <span className="text-slate-400">Owner admin gate unconfigured</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAdminGateMode('setup');
+                          setAdminGateOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 font-bold text-amber-400 hover:text-amber-300"
+                      >
+                        <KeyRound className="h-3 w-3" />
+                        <span>Bind Owner Gate</span>
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -1643,9 +1782,26 @@ export default function App() {
             lastResult={lastResult}
             focusSignal={focusSignal}
             isAdmin={Boolean(accountUser?.isAdmin)}
+            lagMs={opponentEffect?.lagMs ?? 0}
+            isFrozen={Boolean(opponentEffect?.frozen)}
+            isStopped={Boolean(opponentEffect?.stopped)}
             onSubmitAnswer={handleSubmitNumeric}
             onSkip={handleSkipQuestion}
           />
+
+          {accountUser?.isAdmin && (
+            <AdminLiveControls
+              isSolo={isSolo}
+              myClientId={clientId}
+              players={roomState?.players ?? []}
+              myScore={myScore}
+              correctCount={correctCount}
+              wrongCount={wrongCount}
+              streak={streak}
+              onAdjustLiveStats={handleAdminAdjustLiveStats}
+              onSendOpponentEffect={handleSendOpponentEffect}
+            />
+          )}
         </main>
       )}
 
@@ -1767,10 +1923,20 @@ export default function App() {
       <AuthModal
         isOpen={authModalOpen}
         initialMode={authModalMode}
-        adminSetupRequired={adminSetupRequired}
         onClose={() => setAuthModalOpen(false)}
         onSuccess={handleAuthSuccess}
       />
+
+      {accountUser && (
+        <AdminCodeGateModal
+          isOpen={adminGateOpen}
+          mode={adminGateMode}
+          username={accountUser.username}
+          authToken={authToken}
+          onClose={() => setAdminGateOpen(false)}
+          onActivated={handleUserUpdated}
+        />
+      )}
     </div>
   );
 }

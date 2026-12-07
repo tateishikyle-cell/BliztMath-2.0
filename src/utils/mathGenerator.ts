@@ -1,4 +1,12 @@
-import { DifficultyConfig, DifficultyPreset, MathOperation, MathQuestion, RoomSettings } from '../types/game';
+import {
+  AdminCustomQuestionPayload,
+  AdminHardQuestionPreset,
+  DifficultyConfig,
+  DifficultyPreset,
+  MathOperation,
+  MathQuestion,
+  RoomSettings,
+} from '../types/game';
 
 export interface DifficultyLevelMeta {
   level: number;
@@ -1028,3 +1036,111 @@ export function generateQuestion(
     promptType: 'equation',
   };
 }
+
+export function generateHardPresetQuestion(
+  preset: AdminHardQuestionPreset,
+  custom?: AdminCustomQuestionPayload | null
+): MathQuestion {
+  const id = `admin-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+  if (preset === 'custom' && custom && custom.expression.trim() && Number.isFinite(custom.answer)) {
+    return {
+      id,
+      expression: custom.expression.trim(),
+      answer: custom.answer,
+      choices: generateChoices(Math.round(custom.answer), custom.answer < 0, 20),
+      operation: 'percent',
+      promptType: 'word',
+      unit: custom.unit?.trim() || undefined,
+      shortSummary: custom.expression.trim(),
+    };
+  }
+
+  if (preset === 'transcendent_percent') {
+    const round2 = (n: number) => Math.round(n * 100) / 100;
+    const base = randInt(417, 4893);
+    const variant = randInt(1, 5);
+    let expr = '';
+    let ans = 0;
+
+    if (variant === 1) {
+      ans = round2((Math.PI / 100) * base);
+      expr = `Round to 2 decimal places: What is π% of ${base}? (π ≈ 3.14159)`;
+    } else if (variant === 2) {
+      ans = round2((Math.E / 100) * base);
+      expr = `Round to 2 decimal places: What is e% of ${base}? (e ≈ 2.71828)`;
+    } else if (variant === 3) {
+      const piSqPct = Math.PI * Math.PI;
+      ans = round2((piSqPct / 100) * base);
+      expr = `Round to 2 decimal places: What is (π²)% of ${base}? (π ≈ 3.14159)`;
+    } else if (variant === 4) {
+      const phi = (1 + Math.sqrt(5)) / 2;
+      const pct = phi * Math.E;
+      ans = round2((pct / 100) * base);
+      expr = `Round to 2 decimal places: What is (φ × e)% of ${base}? (φ ≈ 1.61803, e ≈ 2.71828)`;
+    } else {
+      const k = randInt(17, 89);
+      const pct = Math.PI * Math.sqrt(2) + Math.log(k);
+      ans = round2((pct / 100) * base);
+      expr = `Round to 2 decimal places: What is (π√2 + ln ${k})% of ${base}?`;
+    }
+
+    return {
+      id,
+      expression: expr,
+      answer: ans,
+      choices: generateChoices(Math.round(ans), false, 20),
+      operation: 'percent',
+      promptType: 'word',
+      shortSummary: expr,
+    };
+  }
+
+  if (preset === 'insane_algebra') {
+    const x = pickRandom([-1, 1]) * randInt(19, 87);
+    const a = randInt(14, 37);
+    const b = randInt(7, 23);
+    const c = randInt(11, 29);
+    const d = randInt(3, 12);
+    const rhs = a * (b * x + c) - d * (x - 19);
+    const expression = `Solve for x: ${a}(${b}x + ${c}) − ${d}(x − 19) = ${rhs}`;
+    return {
+      id,
+      expression,
+      answer: x,
+      choices: generateChoices(x, true, 20),
+      operation: 'algebra',
+      promptType: 'word',
+      shortSummary: expression,
+    };
+  }
+
+  if (preset === 'mega_multiply') {
+    const a = randInt(1247, 8963);
+    const b = randInt(317, 947);
+    const answer = a * b;
+    return {
+      id,
+      expression: `${a} × ${b}`,
+      answer,
+      choices: generateChoices(answer, false, 20),
+      operation: 'multiply',
+      promptType: 'equation',
+    };
+  }
+
+  // transcendent_powers
+  const p = randInt(13, 27);
+  const q = randInt(18, 39);
+  const r = randInt(31, 79);
+  const answer = p * p * p * p - q * q * q + r * r;
+  return {
+    id,
+    expression: `${p}⁴ − ${q}³ + ${r}²`,
+    answer,
+    choices: generateChoices(answer, true, 20),
+    operation: 'square',
+    promptType: 'equation',
+  };
+}
+

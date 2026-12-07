@@ -212,6 +212,10 @@ function loadAdminConfig() {
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed.codeHash === 'string' && parsed.codeHash.includes(':')) {
       adminConfigCache = {
+        adminUsernameLower:
+          typeof parsed.adminUsernameLower === 'string'
+            ? parsed.adminUsernameLower.trim().toLowerCase()
+            : '',
         codeHash: parsed.codeHash,
         claimedAt: typeof parsed.claimedAt === 'number' ? parsed.claimedAt : Date.now(),
         claimedByUserId: typeof parsed.claimedByUserId === 'string' ? parsed.claimedByUserId : '',
@@ -237,6 +241,12 @@ function saveAdminConfig(config) {
   return adminWriteQueue;
 }
 
+function getEnvAdminUsernameLower() {
+  return typeof process.env.ADMIN_USERNAME === 'string'
+    ? process.env.ADMIN_USERNAME.trim().toLowerCase()
+    : '';
+}
+
 function getEnvAdminCode() {
   return typeof process.env.ADMIN_ACCESS_CODE === 'string' ? process.env.ADMIN_ACCESS_CODE.trim() : '';
 }
@@ -246,7 +256,28 @@ function isEnvAdminConfigured() {
 }
 
 function isAdminSetupRequired() {
-  return !isEnvAdminConfigured() && loadAdminConfig() === null;
+  const stored = loadAdminConfig();
+  const hasOwnerUsername =
+    getEnvAdminUsernameLower().length > 0 || Boolean(stored && stored.adminUsernameLower);
+  const hasCode = isEnvAdminConfigured() || Boolean(stored && stored.codeHash);
+  return !(hasOwnerUsername && hasCode);
+}
+
+function isAdminGateEligible(user) {
+  const envUsername = getEnvAdminUsernameLower();
+  if (envUsername.length > 0) {
+    return user.usernameLower === envUsername;
+  }
+  const stored = loadAdminConfig();
+  if (stored) {
+    if (stored.adminUsernameLower) {
+      return user.usernameLower === stored.adminUsernameLower;
+    }
+    if (stored.claimedByUserId) {
+      return user.id === stored.claimedByUserId;
+    }
+  }
+  return false;
 }
 
 async function verifyAdminCode(submittedCode) {
@@ -260,6 +291,14 @@ async function verifyAdminCode(submittedCode) {
   if (!stored) return false;
   return verifyPassword(submittedCode, stored.codeHash);
 }
+
+const VALID_HARD_PRESETS = new Set([
+  'transcendent_percent',
+  'insane_algebra',
+  'mega_multiply',
+  'transcendent_powers',
+  'custom',
+]);
 
 function parseCookies(cookieHeader) {
   const result = {};
@@ -363,6 +402,7 @@ function serializePublicUser(user) {
     id: user.id,
     username: user.username,
     isAdmin: Boolean(user.isAdmin),
+    adminGateEligible: isAdminGateEligible(user),
     createdAt: user.createdAt,
     stats: publicStats,
   };
@@ -526,51 +566,16 @@ app.post('/api/auth/register', async (req, res) => {
       return res.status(409).json({ message: 'That username is already taken.' });
     }
 
-    const adminCodeRaw =
-      req.body && typeof req.body.adminCode === 'string' ? req.body.adminCode.trim() : '';
-    let grantAdmin = false;
-    let claimNewAdminCode = false;
-
-    if (adminCodeRaw.length > 0) {
-      if (adminCodeRaw.length > 128) {
-        return res.status(400).json({ message: 'Admin code must be 128 characters or fewer.' });
-      }
-      if (isAdminSetupRequired()) {
-        if (adminCodeRaw.length < 4) {
-          return res
-            .status(400)
-            .json({ message: 'Admin code must be between 4 and 128 characters.' });
-        }
-        claimNewAdminCode = true;
-        grantAdmin = true;
-      } else {
-        const validAdmin = await verifyAdminCode(adminCodeRaw);
-        if (!validAdmin) {
-          return res.status(403).json({ message: 'Invalid admin code.' });
-        }
-        grantAdmin = true;
-      }
-    }
-
     const passwordHash = await hashPassword(passCheck.password);
     const newUser = {
       id: crypto.randomUUID(),
       username: userCheck.username,
       usernameLower: lower,
       passwordHash,
-      isAdmin: grantAdmin,
+      isAdmin: false,
       createdAt: Date.now(),
       stats: createEmptyStats(),
     };
-
-    if (claimNewAdminCode) {
-      const codeHash = await hashPassword(adminCodeRaw);
-      await saveAdminConfig({
-        codeHash,
-        claimedAt: Date.now(),
-        claimedByUserId: newUser.id,
-      });
-    }
 
     await saveUsers([...users, newUser]);
     const token = await createSessionForUser(newUser);
@@ -604,38 +609,6 @@ app.post('/api/auth/login', async (req, res) => {
     const valid = await verifyPassword(passwordRaw, user.passwordHash);
     if (!valid) {
       return res.status(401).json({ message: 'Invalid username or password.' });
-    }
-
-    const adminCodeRaw =
-      req.body && typeof req.body.adminCode === 'string' ? req.body.adminCode.trim() : '';
-    if (adminCodeRaw.length > 0) {
-      if (adminCodeRaw.length > 128) {
-        return res.status(400).json({ message: 'Admin code must be 128 characters or fewer.' });
-      }
-      if (isAdminSetupRequired()) {
-        if (adminCodeRaw.length < 4) {
-          return res
-            .status(400)
-            .json({ message: 'Admin code must be between 4 and 128 characters.' });
-        }
-        const codeHash = await hashPassword(adminCodeRaw);
-        await saveAdminConfig({
-          codeHash,
-          claimedAt: Date.now(),
-          claimedByUserId: user.id,
-        });
-        user.isAdmin = true;
-        await saveUsers(users);
-      } else {
-        const validAdmin = await verifyAdminCode(adminCodeRaw);
-        if (!validAdmin) {
-          return res.status(403).json({ message: 'Invalid admin code.' });
-        }
-        if (!user.isAdmin) {
-          user.isAdmin = true;
-          await saveUsers(users);
-        }
-      }
     }
 
     const token = await createSessionForUser(user);
@@ -702,15 +675,22 @@ app.post('/api/admin/claim-code', async (req, res) => {
       return res.status(401).json({ message: 'Log in required to set the admin code.' });
     }
     if (!isAdminSetupRequired()) {
-      return res.status(409).json({ message: 'Admin code is already configured.' });
+      return res.status(409).json({ message: 'Admin gate is already configured.' });
     }
     const codeRaw = req.body && typeof req.body.code === 'string' ? req.body.code.trim() : '';
     if (codeRaw.length < 4 || codeRaw.length > 128) {
       return res.status(400).json({ message: 'Admin code must be between 4 and 128 characters.' });
     }
+    if (isEnvAdminConfigured()) {
+      const matchesEnvCode = await verifyAdminCode(codeRaw);
+      if (!matchesEnvCode) {
+        return res.status(403).json({ message: 'Invalid admin code.' });
+      }
+    }
 
     const codeHash = await hashPassword(codeRaw);
     await saveAdminConfig({
+      adminUsernameLower: user.usernameLower,
       codeHash,
       claimedAt: Date.now(),
       claimedByUserId: user.id,
@@ -724,7 +704,7 @@ app.post('/api/admin/claim-code', async (req, res) => {
     });
   } catch (err) {
     console.error('Admin claim-code error:', err);
-    return res.status(500).json({ message: 'Unable to configure admin code.' });
+    return res.status(500).json({ message: 'Unable to configure admin gate.' });
   }
 });
 
@@ -736,17 +716,20 @@ app.post('/api/admin/unlock', async (req, res) => {
     const token = extractRequestToken(req);
     const user = findUserByToken(token);
     if (!user) {
-      return res.status(401).json({ message: 'Log in required to unlock admin access.' });
+      return res.status(401).json({ message: 'Log in required to activate admin mode.' });
     }
     if (isAdminSetupRequired()) {
       return res.status(409).json({
-        message: 'No admin code configured yet. Claim an admin code first.',
+        message: 'Admin gate is not configured yet.',
         adminSetupRequired: true,
       });
     }
+    if (!isAdminGateEligible(user)) {
+      return res.status(403).json({ message: 'This account is not eligible for admin activation.' });
+    }
     const codeRaw = req.body && typeof req.body.code === 'string' ? req.body.code.trim() : '';
     if (!codeRaw || codeRaw.length > 128) {
-      return res.status(400).json({ message: 'Enter an admin code.' });
+      return res.status(400).json({ message: 'Enter your admin activation code.' });
     }
 
     const valid = await verifyAdminCode(codeRaw);
@@ -766,6 +749,25 @@ app.post('/api/admin/unlock', async (req, res) => {
   }
 });
 
+app.post('/api/admin/deactivate', async (req, res) => {
+  try {
+    if (!isTrustedCookieMutation(req)) {
+      return res.status(403).json({ message: 'Forbidden.' });
+    }
+    const token = extractRequestToken(req);
+    const user = findUserByToken(token);
+    if (!user) {
+      return res.status(401).json({ message: 'Log in required.' });
+    }
+    user.isAdmin = false;
+    await saveUsers(loadUsers());
+    return res.json({ user: serializePublicUser(user) });
+  } catch (err) {
+    console.error('Admin deactivate error:', err);
+    return res.status(500).json({ message: 'Unable to update admin state.' });
+  }
+});
+
 app.post('/api/admin/update-stats', async (req, res) => {
   try {
     if (!isTrustedCookieMutation(req)) {
@@ -780,10 +782,18 @@ app.post('/api/admin/update-stats', async (req, res) => {
       return res.status(403).json({ message: 'Admin access required.' });
     }
 
+    const bodyStats = req.body && typeof req.body === 'object' ? req.body : {};
+    if (bodyStats.resetAll === true) {
+      user.stats = createEmptyStats();
+      await saveUsers(loadUsers());
+      return res.json({ user: serializePublicUser(user) });
+    }
+
     const editableFields = [
       'totalCorrect',
       'totalWrong',
       'totalSkipped',
+      'totalTimeMs',
       'matchesPlayed',
       'soloMatches',
       'multiplayerMatches',
@@ -791,7 +801,6 @@ app.post('/api/admin/update-stats', async (req, res) => {
       'bestStreak',
     ];
 
-    const bodyStats = req.body && typeof req.body === 'object' ? req.body : {};
     let updatedAny = false;
     for (const field of editableFields) {
       if (bodyStats[field] === undefined) continue;
@@ -799,8 +808,61 @@ app.post('/api/admin/update-stats', async (req, res) => {
       if (!Number.isFinite(rawNum)) {
         return res.status(400).json({ message: `Invalid value for ${field}.` });
       }
-      const clamped = Math.max(0, Math.min(1000000000, Math.round(rawNum)));
+      const maxCap = field === 'totalTimeMs' ? 100000000000 : 1000000000;
+      const clamped = Math.max(0, Math.min(maxCap, Math.round(rawNum)));
       user.stats[field] = clamped;
+      updatedAny = true;
+    }
+
+    if (bodyStats.topics && typeof bodyStats.topics === 'object') {
+      const nextTopics = { ...user.stats.topics };
+      for (const [op, rawTopic] of Object.entries(bodyStats.topics)) {
+        if (!VALID_OPERATIONS.has(op) || !rawTopic || typeof rawTopic !== 'object') continue;
+        const clampInt = (val, max = 1000000000) => {
+          const num = Number(val);
+          return Number.isFinite(num) ? Math.max(0, Math.min(max, Math.round(num))) : 0;
+        };
+        nextTopics[op] = {
+          correct: clampInt(rawTopic.correct),
+          wrong: clampInt(rawTopic.wrong),
+          skipped: clampInt(rawTopic.skipped),
+          totalTimeMs: clampInt(rawTopic.totalTimeMs, 100000000000),
+        };
+        updatedAny = true;
+      }
+      user.stats.topics = nextTopics;
+    }
+
+    if (Array.isArray(bodyStats.recentMatches)) {
+      const sanitizedMatches = [];
+      for (const item of bodyStats.recentMatches.slice(0, 20)) {
+        if (!item || typeof item !== 'object') continue;
+        const mode =
+          item.mode === 'multiplayer' || item.mode === 'personal' ? item.mode : 'solo';
+        const clampMatchInt = (val, min = 0, max = 1000000000) => {
+          const num = Number(val);
+          return Number.isFinite(num) ? Math.max(min, Math.min(max, Math.round(num))) : min;
+        };
+        const ops = Array.isArray(item.operations)
+          ? item.operations.filter((op) => typeof op === 'string' && VALID_OPERATIONS.has(op))
+          : ['add'];
+        sanitizedMatches.push({
+          id:
+            typeof item.id === 'string' && item.id.trim()
+              ? item.id.trim().slice(0, 80)
+              : `admin-${Date.now()}-${sanitizedMatches.length}`,
+          mode,
+          playedAt: clampMatchInt(item.playedAt != null ? item.playedAt : Date.now(), 0, 9999999999999),
+          score: clampMatchInt(item.score, -1000000000, 1000000000),
+          correct: clampMatchInt(item.correct),
+          wrong: clampMatchInt(item.wrong),
+          skipped: clampMatchInt(item.skipped),
+          level: clampMatchInt(item.level != null ? item.level : 4, 1, 20),
+          durationSec: clampMatchInt(item.durationSec != null ? item.durationSec : 60, 15, 300),
+          operations: ops.length > 0 ? ops : ['add'],
+        });
+      }
+      user.stats.recentMatches = sanitizedMatches;
       updatedAny = true;
     }
 
@@ -989,6 +1051,8 @@ io.on('connection', (socket) => {
       endsAt: null,
       endedAt: null,
       endTimeout: null,
+      adminEffects: new Map(),
+      effectSeq: 0,
     };
 
     rooms.set(roomId, room);
@@ -1117,6 +1181,9 @@ io.on('connection', (socket) => {
 
     socket.join(cleanId);
     io.to(cleanId).emit('room:state', serializeRoom(room));
+    if (room.status === 'playing' && safeClientId && room.adminEffects.has(safeClientId)) {
+      socket.emit('room:admin-effect', room.adminEffects.get(safeClientId));
+    }
   });
 
   socket.on('room:update-settings', (payload = {}) => {
@@ -1161,6 +1228,7 @@ io.on('connection', (socket) => {
       room.endTimeout = null;
     }
 
+    room.adminEffects.clear();
     room.roundId += 1;
     room.players = room.players.map((p) => ({
       ...p,
@@ -1184,6 +1252,15 @@ io.on('connection', (socket) => {
     }, durationMs + 50);
 
     io.to(cleanId).emit('room:state', serializeRoom(room));
+    io.to(cleanId).emit('room:admin-effect', {
+      targetClientId: 'ALL',
+      lagMs: 0,
+      frozen: false,
+      stopped: false,
+      forcedPreset: null,
+      customQuestion: null,
+      seq: ++room.effectSeq,
+    });
   });
 
   socket.on('room:score', (payload = {}) => {
@@ -1266,6 +1343,69 @@ io.on('connection', (socket) => {
     socket.emit('room:state', serializeRoom(room));
   });
 
+  socket.on('room:admin-effect', (payload = {}) => {
+    const verifiedUser = resolveSocketUser(socket, payload.authToken);
+    if (!verifiedUser || !verifiedUser.isAdmin) {
+      socket.emit('room:error', { message: 'Admin access required.' });
+      return;
+    }
+
+    const cleanId = (payload.roomId || '').trim().toUpperCase();
+    const room = rooms.get(cleanId);
+    if (!room) return;
+
+    const actor = findPlayerInRoom(room, payload.clientId, socket.id);
+    if (!actor) return;
+
+    const targetId = typeof payload.targetClientId === 'string' ? payload.targetClientId.trim() : 'ALL';
+    const lagMs = Number.isFinite(Number(payload.lagMs))
+      ? Math.max(0, Math.min(10000, Math.round(Number(payload.lagMs))))
+      : 0;
+    const frozen = Boolean(payload.frozen);
+    const stopped = Boolean(payload.stopped);
+    const forcedPreset =
+      typeof payload.forcedPreset === 'string' && VALID_HARD_PRESETS.has(payload.forcedPreset)
+        ? payload.forcedPreset
+        : null;
+
+    let customQuestion = null;
+    if (
+      payload.customQuestion &&
+      typeof payload.customQuestion.expression === 'string' &&
+      payload.customQuestion.expression.trim().length > 0 &&
+      Number.isFinite(Number(payload.customQuestion.answer))
+    ) {
+      customQuestion = {
+        expression: payload.customQuestion.expression.trim().slice(0, 280),
+        answer: Number(payload.customQuestion.answer),
+        unit:
+          typeof payload.customQuestion.unit === 'string' && payload.customQuestion.unit.trim()
+            ? payload.customQuestion.unit.trim().slice(0, 40)
+            : undefined,
+      };
+    }
+
+    const targets = room.players.filter((p) => {
+      if (p.clientId === actor.clientId || p.id === socket.id) return false;
+      if (targetId === 'ALL') return true;
+      return p.clientId === targetId;
+    });
+
+    for (const target of targets) {
+      const effect = {
+        targetClientId: target.clientId,
+        lagMs,
+        frozen,
+        stopped,
+        forcedPreset,
+        customQuestion,
+        seq: ++room.effectSeq,
+      };
+      room.adminEffects.set(target.clientId, effect);
+      io.to(target.id).emit('room:admin-effect', effect);
+    }
+  });
+
   socket.on('room:return-lobby', (payload = {}) => {
     const cleanId = (payload.roomId || '').trim().toUpperCase();
     const room = rooms.get(cleanId);
@@ -1283,10 +1423,20 @@ io.on('connection', (socket) => {
       clearTimeout(room.endTimeout);
       room.endTimeout = null;
     }
+    room.adminEffects.clear();
     room.status = 'waiting';
     room.endsAt = null;
     room.endedAt = null;
     io.to(cleanId).emit('room:state', serializeRoom(room));
+    io.to(cleanId).emit('room:admin-effect', {
+      targetClientId: 'ALL',
+      lagMs: 0,
+      frozen: false,
+      stopped: false,
+      forcedPreset: null,
+      customQuestion: null,
+      seq: ++room.effectSeq,
+    });
   });
 
   socket.on('room:leave', (payload = {}) => {

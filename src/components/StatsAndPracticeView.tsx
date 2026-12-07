@@ -1,16 +1,29 @@
-import { memo, useEffect, useMemo, useState } from 'react';
+import React, { memo, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   LogOut,
   Play,
+  Plus,
   RefreshCw,
+  RotateCcw,
   ShieldCheck,
+  ShieldOff,
   Target,
+  Trash2,
   TrendingUp,
 } from 'lucide-react';
-import { AccountUser, MathOperation, MathQuestion, RoomSettings } from '../types/game';
+import {
+  AccountUser,
+  MatchSummary,
+  MathOperation,
+  MathQuestion,
+  RoomSettings,
+  TopicStats,
+} from '../types/game';
 import {
   buildRoomSettingsFromLevel,
   generateQuestion,
@@ -35,6 +48,30 @@ interface StatsAndPracticeViewProps {
   onUserUpdated?: (user: AccountUser) => void;
 }
 
+type TopicDraftMap = Record<
+  MathOperation,
+  {
+    correct: string;
+    wrong: string;
+    skipped: string;
+    timeSec: string;
+  }
+>;
+
+function buildTopicDraftMap(topics: Partial<Record<MathOperation, TopicStats>>): TopicDraftMap {
+  const result = {} as TopicDraftMap;
+  for (const opMeta of OPERATION_CATALOG) {
+    const existing = topics[opMeta.id];
+    result[opMeta.id] = {
+      correct: String(existing?.correct ?? 0),
+      wrong: String(existing?.wrong ?? 0),
+      skipped: String(existing?.skipped ?? 0),
+      timeSec: String(Math.round((existing?.totalTimeMs ?? 0) / 100) / 10),
+    };
+  }
+  return result;
+}
+
 export const StatsAndPracticeView = memo(function StatsAndPracticeView({
   user,
   authToken,
@@ -57,12 +94,18 @@ export const StatsAndPracticeView = memo(function StatsAndPracticeView({
     totalCorrect: String(stats.totalCorrect),
     totalWrong: String(stats.totalWrong),
     totalSkipped: String(stats.totalSkipped),
+    totalTimeSec: String(Math.round((stats.totalTimeMs || 0) / 100) / 10),
     matchesPlayed: String(stats.matchesPlayed),
     soloMatches: String(stats.soloMatches),
     multiplayerMatches: String(stats.multiplayerMatches),
     bestScore: String(stats.bestScore),
     bestStreak: String(stats.bestStreak),
   });
+  const [topicDrafts, setTopicDrafts] = useState<TopicDraftMap>(() =>
+    buildTopicDraftMap(stats.topics || {})
+  );
+  const [matchDrafts, setMatchDrafts] = useState<MatchSummary[]>(() => stats.recentMatches || []);
+  const [showDetailedAdminSections, setShowDetailedAdminSections] = useState(true);
   const [savingAdminStats, setSavingAdminStats] = useState(false);
   const [adminStatusMsg, setAdminStatusMsg] = useState<{
     type: 'success' | 'error';
@@ -74,38 +117,21 @@ export const StatsAndPracticeView = memo(function StatsAndPracticeView({
       totalCorrect: String(stats.totalCorrect),
       totalWrong: String(stats.totalWrong),
       totalSkipped: String(stats.totalSkipped),
+      totalTimeSec: String(Math.round((stats.totalTimeMs || 0) / 100) / 10),
       matchesPlayed: String(stats.matchesPlayed),
       soloMatches: String(stats.soloMatches),
       multiplayerMatches: String(stats.multiplayerMatches),
       bestScore: String(stats.bestScore),
       bestStreak: String(stats.bestStreak),
     });
-  }, [
-    stats.totalCorrect,
-    stats.totalWrong,
-    stats.totalSkipped,
-    stats.matchesPlayed,
-    stats.soloMatches,
-    stats.multiplayerMatches,
-    stats.bestScore,
-    stats.bestStreak,
-  ]);
+    setTopicDrafts(buildTopicDraftMap(stats.topics || {}));
+    setMatchDrafts(stats.recentMatches || []);
+  }, [stats]);
 
-  const handleSaveAdminStats = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const postAdminStatsUpdate = async (payload: Record<string, unknown>, successText: string) => {
     setSavingAdminStats(true);
     setAdminStatusMsg(null);
     try {
-      const payload = {
-        totalCorrect: Number(adminDraft.totalCorrect || 0),
-        totalWrong: Number(adminDraft.totalWrong || 0),
-        totalSkipped: Number(adminDraft.totalSkipped || 0),
-        matchesPlayed: Number(adminDraft.matchesPlayed || 0),
-        soloMatches: Number(adminDraft.soloMatches || 0),
-        multiplayerMatches: Number(adminDraft.multiplayerMatches || 0),
-        bestScore: Number(adminDraft.bestScore || 0),
-        bestStreak: Number(adminDraft.bestStreak || 0),
-      };
       const res = await fetch('/api/admin/update-stats', {
         method: 'POST',
         credentials: 'include',
@@ -127,12 +153,111 @@ export const StatsAndPracticeView = memo(function StatsAndPracticeView({
       if (data?.user && onUserUpdated) {
         onUserUpdated(data.user as AccountUser);
       }
-      setAdminStatusMsg({ type: 'success', text: 'Account stats updated.' });
+      setAdminStatusMsg({ type: 'success', text: successText });
     } catch {
       setAdminStatusMsg({ type: 'error', text: 'Network error updating stats.' });
     } finally {
       setSavingAdminStats(false);
     }
+  };
+
+  const handleSaveAdminStats = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const topicsPayload: Record<string, TopicStats> = {};
+    for (const opMeta of OPERATION_CATALOG) {
+      const row = topicDrafts[opMeta.id];
+      topicsPayload[opMeta.id] = {
+        correct: Math.max(0, Math.round(Number(row.correct || 0))),
+        wrong: Math.max(0, Math.round(Number(row.wrong || 0))),
+        skipped: Math.max(0, Math.round(Number(row.skipped || 0))),
+        totalTimeMs: Math.max(0, Math.round((Number(row.timeSec || 0) || 0) * 1000)),
+      };
+    }
+
+    const payload = {
+      totalCorrect: Math.max(0, Math.round(Number(adminDraft.totalCorrect || 0))),
+      totalWrong: Math.max(0, Math.round(Number(adminDraft.totalWrong || 0))),
+      totalSkipped: Math.max(0, Math.round(Number(adminDraft.totalSkipped || 0))),
+      totalTimeMs: Math.max(0, Math.round((Number(adminDraft.totalTimeSec || 0) || 0) * 1000)),
+      matchesPlayed: Math.max(0, Math.round(Number(adminDraft.matchesPlayed || 0))),
+      soloMatches: Math.max(0, Math.round(Number(adminDraft.soloMatches || 0))),
+      multiplayerMatches: Math.max(0, Math.round(Number(adminDraft.multiplayerMatches || 0))),
+      bestScore: Math.max(0, Math.round(Number(adminDraft.bestScore || 0))),
+      bestStreak: Math.max(0, Math.round(Number(adminDraft.bestStreak || 0))),
+      topics: topicsPayload,
+      recentMatches: matchDrafts,
+    };
+    await postAdminStatsUpdate(payload, 'All account stats, topics, and match history updated.');
+  };
+
+  const handleSyncTotalsFromTopics = () => {
+    let sumCorrect = 0;
+    let sumWrong = 0;
+    let sumSkipped = 0;
+    let sumTimeSec = 0;
+    for (const opMeta of OPERATION_CATALOG) {
+      const row = topicDrafts[opMeta.id];
+      sumCorrect += Math.max(0, Math.round(Number(row.correct || 0)));
+      sumWrong += Math.max(0, Math.round(Number(row.wrong || 0)));
+      sumSkipped += Math.max(0, Math.round(Number(row.skipped || 0)));
+      sumTimeSec += Math.max(0, Number(row.timeSec || 0) || 0);
+    }
+    setAdminDraft((prev) => ({
+      ...prev,
+      totalCorrect: String(sumCorrect),
+      totalWrong: String(sumWrong),
+      totalSkipped: String(sumSkipped),
+      totalTimeSec: String(Math.round(sumTimeSec * 10) / 10),
+    }));
+    setAdminStatusMsg({
+      type: 'success',
+      text: 'Totals synced from topic breakdown — click Save All Stats to persist.',
+    });
+  };
+
+  const handleResetAllStats = async () => {
+    await postAdminStatsUpdate({ resetAll: true }, 'All stats and match history reset to zero.');
+  };
+
+  const handleDeactivateAdmin = async () => {
+    setSavingAdminStats(true);
+    setAdminStatusMsg(null);
+    try {
+      const res = await fetch('/api/admin/deactivate', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.user && onUserUpdated) {
+        onUserUpdated(data.user as AccountUser);
+      }
+    } catch {
+      setAdminStatusMsg({ type: 'error', text: 'Unable to deactivate admin mode.' });
+    } finally {
+      setSavingAdminStats(false);
+    }
+  };
+
+  const handleAddMatchDraft = () => {
+    const newMatch: MatchSummary = {
+      id: `admin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      mode: 'multiplayer',
+      playedAt: Date.now(),
+      score: 20,
+      correct: 20,
+      wrong: 0,
+      skipped: 0,
+      level: 8,
+      durationSec: 60,
+      operations: ['add', 'multiply'],
+    };
+    setMatchDrafts((prev) => [newMatch, ...prev].slice(0, 20));
+    if (adminStatusMsg) setAdminStatusMsg(null);
   };
 
   const personalSet = useMemo(
@@ -242,50 +367,72 @@ export const StatsAndPracticeView = memo(function StatsAndPracticeView({
       {user.isAdmin && (
         <section
           id="admin-stats-editor"
-          className="rounded-2xl border border-amber-400/40 bg-[#131C2E] p-6 space-y-4"
+          className="rounded-2xl border border-amber-400/40 bg-[#131C2E] p-6 space-y-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-400">
                 <ShieldCheck className="h-4 w-4" />
-                <span>Admin Stats Editor</span>
+                <span>Admin Full Stats Editor</span>
               </div>
               <p className="mt-1 text-xs text-slate-400">
-                Modify saved lifetime stats for <span className="font-semibold text-white">{user.username}</span>.
+                Edit every lifetime stat, topic correct/wrong/skipped counts, and match history for{' '}
+                <span className="font-semibold text-white">{user.username}</span>.
               </p>
             </div>
-            {adminStatusMsg && (
-              <span
-                className={`text-xs font-semibold ${
-                  adminStatusMsg.type === 'success' ? 'text-emerald-400' : 'text-rose-400'
-                }`}
+            <div className="flex flex-wrap items-center gap-2">
+              {adminStatusMsg && (
+                <span
+                  className={`text-xs font-semibold ${
+                    adminStatusMsg.type === 'success' ? 'text-emerald-400' : 'text-rose-400'
+                  }`}
+                >
+                  {adminStatusMsg.text}
+                </span>
+              )}
+              <button
+                type="button"
+                disabled={savingAdminStats}
+                onClick={handleResetAllStats}
+                className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-300 hover:bg-rose-500/20 disabled:opacity-60 transition-colors"
               >
-                {adminStatusMsg.text}
-              </span>
-            )}
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Reset All</span>
+              </button>
+              <button
+                type="button"
+                disabled={savingAdminStats}
+                onClick={handleDeactivateAdmin}
+                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#0B1120] px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white disabled:opacity-60 transition-colors"
+              >
+                <ShieldOff className="h-3.5 w-3.5" />
+                <span>Exit Admin Mode</span>
+              </button>
+            </div>
           </div>
 
-          <form onSubmit={handleSaveAdminStats} className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <form onSubmit={handleSaveAdminStats} className="space-y-5">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
               {(
                 [
-                  ['totalCorrect', 'Correct Answers'],
-                  ['totalWrong', 'Wrong Answers'],
-                  ['totalSkipped', 'Skipped'],
-                  ['matchesPlayed', 'Matches Played'],
-                  ['soloMatches', 'Solo Matches'],
-                  ['multiplayerMatches', 'Online Matches'],
-                  ['bestScore', 'Best Score'],
-                  ['bestStreak', 'Best Streak'],
+                  ['totalCorrect', 'Correct Answers', '1'],
+                  ['totalWrong', 'Wrong Answers', '1'],
+                  ['totalSkipped', 'Skipped', '1'],
+                  ['totalTimeSec', 'Total Time (sec)', '0.1'],
+                  ['matchesPlayed', 'Matches Played', '1'],
+                  ['soloMatches', 'Solo Matches', '1'],
+                  ['multiplayerMatches', 'Online Matches', '1'],
+                  ['bestScore', 'Best Score', '1'],
+                  ['bestStreak', 'Best Streak', '1'],
                 ] as const
-              ).map(([field, label]) => (
+              ).map(([field, label, stepVal]) => (
                 <label key={field} className="block space-y-1">
                   <span className="block text-xs font-medium text-slate-300">{label}</span>
                   <input
                     type="number"
                     min={0}
                     max={1000000000}
-                    step={1}
+                    step={stepVal}
                     value={adminDraft[field]}
                     onChange={(e) => {
                       const val = e.target.value;
@@ -298,13 +445,195 @@ export const StatsAndPracticeView = memo(function StatsAndPracticeView({
               ))}
             </div>
 
+            <div className="border-t border-white/10 pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <button
+                  type="button"
+                  onClick={() => setShowDetailedAdminSections((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-300 hover:text-white"
+                >
+                  {showDetailedAdminSections ? (
+                    <ChevronUp className="h-4 w-4 text-amber-400" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-amber-400" />
+                  )}
+                  <span>Edit Per-Topic Stats &amp; Match History</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSyncTotalsFromTopics}
+                  className="rounded-lg border border-amber-400/35 bg-amber-400/10 px-3 py-1.5 text-xs font-bold text-amber-300 hover:bg-amber-400/20 transition-colors"
+                >
+                  Sync Totals from Topics
+                </button>
+              </div>
+
+              {showDetailedAdminSections && (
+                <div className="space-y-5">
+                  <div className="overflow-x-auto rounded-xl border border-white/10 bg-[#0B1120] p-3">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-white/10 text-slate-400">
+                          <th className="py-2 pr-3 font-semibold">Topic</th>
+                          <th className="py-2 px-2 font-semibold">Correct</th>
+                          <th className="py-2 px-2 font-semibold">Wrong</th>
+                          <th className="py-2 px-2 font-semibold">Skipped</th>
+                          <th className="py-2 pl-2 font-semibold">Time (sec)</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/10">
+                        {OPERATION_CATALOG.map((op) => {
+                          const row = topicDrafts[op.id];
+                          return (
+                            <tr key={op.id}>
+                              <td className="py-2 pr-3 font-semibold text-white whitespace-nowrap">
+                                {op.label}
+                              </td>
+                              {(
+                                [
+                                  ['correct', '1'],
+                                  ['wrong', '1'],
+                                  ['skipped', '1'],
+                                  ['timeSec', '0.1'],
+                                ] as const
+                              ).map(([subField, stepVal]) => (
+                                <td key={subField} className="py-1.5 px-1.5">
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    step={stepVal}
+                                    aria-label={`${op.label} ${subField}`}
+                                    value={row[subField]}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setTopicDrafts((prev) => ({
+                                        ...prev,
+                                        [op.id]: { ...prev[op.id], [subField]: val },
+                                      }));
+                                      if (adminStatusMsg) setAdminStatusMsg(null);
+                                    }}
+                                    className="w-24 rounded-md border border-white/15 bg-[#131C2E] px-2.5 py-1.5 font-mono text-xs font-bold text-white focus:border-amber-400 focus:outline-none"
+                                  />
+                                </td>
+                              ))}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Match History Editor */}
+                  <div className="rounded-xl border border-white/10 bg-[#0B1120] p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs font-bold text-slate-300">
+                        Match History Entries ({matchDrafts.length})
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleAddMatchDraft}
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#131C2E] px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/10"
+                        >
+                          <Plus className="h-3 w-3" />
+                          <span>Add Match</span>
+                        </button>
+                        {matchDrafts.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setMatchDrafts([])}
+                            className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 text-xs font-semibold text-rose-300 hover:bg-rose-500/20"
+                          >
+                            Clear History
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {matchDrafts.length === 0 ? (
+                      <p className="text-xs text-slate-500">
+                        No match history entries. Click Add Match to create a custom entry or Save All Stats to keep empty.
+                      </p>
+                    ) : (
+                      <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                        {matchDrafts.map((m, idx) => (
+                          <div
+                            key={m.id}
+                            className="grid grid-cols-2 gap-2 rounded-lg border border-white/10 bg-[#131C2E] p-2.5 sm:grid-cols-8 items-end"
+                          >
+                            <label className="space-y-0.5 sm:col-span-2">
+                              <span className="block text-[10px] text-slate-400">Mode</span>
+                              <select
+                                value={m.mode}
+                                onChange={(e) => {
+                                  const nextMode = e.target.value as MatchSummary['mode'];
+                                  setMatchDrafts((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx ? { ...item, mode: nextMode } : item
+                                    )
+                                  );
+                                }}
+                                className="w-full rounded border border-white/15 bg-[#0B1120] px-2 py-1 text-xs font-semibold text-white"
+                              >
+                                <option value="multiplayer">Online Multiplayer</option>
+                                <option value="solo">Solo Practice</option>
+                                <option value="personal">Personal Set</option>
+                              </select>
+                            </label>
+                            {(
+                              [
+                                ['score', 'Score', -1000000],
+                                ['correct', 'Correct', 0],
+                                ['wrong', 'Wrong', 0],
+                                ['level', 'Level', 1],
+                                ['durationSec', 'Sec', 15],
+                              ] as const
+                            ).map(([field, label, minVal]) => (
+                              <label key={field} className="space-y-0.5">
+                                <span className="block text-[10px] text-slate-400">{label}</span>
+                                <input
+                                  type="number"
+                                  min={minVal}
+                                  max={field === 'level' ? 20 : field === 'durationSec' ? 300 : 1000000}
+                                  value={m[field]}
+                                  onChange={(e) => {
+                                    const num = Math.round(Number(e.target.value) || 0);
+                                    setMatchDrafts((prev) =>
+                                      prev.map((item, i) =>
+                                        i === idx ? { ...item, [field]: num } : item
+                                      )
+                                    );
+                                  }}
+                                  className="w-full rounded border border-white/15 bg-[#0B1120] px-2 py-1 font-mono text-xs font-bold text-white"
+                                />
+                              </label>
+                            ))}
+                            <button
+                              type="button"
+                              aria-label="Remove match entry"
+                              onClick={() =>
+                                setMatchDrafts((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                              className="inline-flex items-center justify-center rounded border border-white/10 bg-[#0B1120] py-1.5 text-rose-400 hover:bg-rose-500/15"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="flex justify-end">
               <button
                 type="submit"
                 disabled={savingAdminStats}
                 className="rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-extrabold text-slate-950 hover:bg-amber-300 disabled:opacity-60 transition-colors"
               >
-                {savingAdminStats ? 'Saving…' : 'Save Stats'}
+                {savingAdminStats ? 'Saving…' : 'Save All Stats'}
               </button>
             </div>
           </form>

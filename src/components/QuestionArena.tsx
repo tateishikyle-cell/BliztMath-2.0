@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
-import { SkipForward } from 'lucide-react';
+import { Loader2, PauseCircle, SkipForward, StopCircle } from 'lucide-react';
 import { MathQuestion } from '../types/game';
 
 interface QuestionArenaProps {
@@ -11,6 +11,9 @@ interface QuestionArenaProps {
   } | null;
   focusSignal: number;
   isAdmin?: boolean;
+  lagMs?: number;
+  isFrozen?: boolean;
+  isStopped?: boolean;
   onSubmitAnswer: (value: number) => void;
   onSkip: () => void;
 }
@@ -21,27 +24,58 @@ export const QuestionArena = memo(function QuestionArena({
   lastResult,
   focusSignal,
   isAdmin = false,
+  lagMs = 0,
+  isFrozen = false,
+  isStopped = false,
   onSubmitAnswer,
   onSkip,
 }: QuestionArenaProps) {
   const [inputAnswer, setInputAnswer] = useState('');
+  const [isPendingLag, setIsPendingLag] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const lagTimerRef = useRef<number | null>(null);
   const questionAnswerRef = useRef<number>(question.answer);
   questionAnswerRef.current = question.answer;
   const submitAnswerRef = useRef(onSubmitAnswer);
   submitAnswerRef.current = onSubmitAnswer;
 
+  const clearPendingLag = () => {
+    if (lagTimerRef.current !== null) {
+      window.clearTimeout(lagTimerRef.current);
+      lagTimerRef.current = null;
+    }
+    setIsPendingLag(false);
+  };
+
   useEffect(() => {
+    clearPendingLag();
     setInputAnswer('');
-    const rafId = window.requestAnimationFrame(() => {
-      inputRef.current?.focus({ preventScroll: true });
-    });
-    return () => window.cancelAnimationFrame(rafId);
-  }, [question.id, focusSignal]);
+    if (!isFrozen && !isStopped) {
+      const rafId = window.requestAnimationFrame(() => {
+        inputRef.current?.focus({ preventScroll: true });
+      });
+      return () => window.cancelAnimationFrame(rafId);
+    }
+  }, [question.id, focusSignal, isFrozen, isStopped]);
+
+  useEffect(() => {
+    if (isFrozen || isStopped) {
+      clearPendingLag();
+    }
+  }, [isFrozen, isStopped]);
+
+  useEffect(() => {
+    return () => {
+      if (lagTimerRef.current !== null) {
+        window.clearTimeout(lagTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!isAdmin) return;
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isFrozen || isStopped || isPendingLag) return;
       if (e.code !== 'Space' && e.key !== ' ') return;
       if (e.repeat) return;
       const target = e.target as HTMLElement | null;
@@ -57,20 +91,41 @@ export const QuestionArena = memo(function QuestionArena({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isAdmin]);
+  }, [isAdmin, isFrozen, isStopped, isPendingLag]);
 
   const handleInputChange = (val: string) => {
-    if (!/^-?\d*$/.test(val)) return;
+    if (isFrozen || isStopped || isPendingLag) return;
+    if (!/^-?\d*(\.\d*)?$/.test(val)) return;
     setInputAnswer(val);
+  };
+
+  const dispatchWithLag = (fn: () => void) => {
+    if (isFrozen || isStopped || isPendingLag) return;
+    if (lagMs > 0) {
+      setIsPendingLag(true);
+      lagTimerRef.current = window.setTimeout(() => {
+        lagTimerRef.current = null;
+        setIsPendingLag(false);
+        fn();
+      }, lagMs);
+      return;
+    }
+    fn();
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isFrozen || isStopped || isPendingLag) return;
     const trimmed = inputAnswer.trim();
-    if (trimmed === '' || trimmed === '-') return;
+    if (trimmed === '' || trimmed === '-' || trimmed === '.' || trimmed === '-.') return;
     const parsed = Number(trimmed);
-    if (Number.isNaN(parsed)) return;
-    onSubmitAnswer(parsed);
+    if (!Number.isFinite(parsed)) return;
+    dispatchWithLag(() => onSubmitAnswer(parsed));
+  };
+
+  const handleSkipClick = () => {
+    if (isFrozen || isStopped || isPendingLag) return;
+    dispatchWithLag(() => onSkip());
   };
 
   const borderAccent =
@@ -79,6 +134,20 @@ export const QuestionArena = memo(function QuestionArena({
       : lastResult?.type === 'wrong'
         ? 'border-rose-500/35'
         : 'border-white/10';
+
+  if (isStopped) {
+    return (
+      <section className="rounded-2xl border border-rose-500/35 bg-[#131C2E] p-8 sm:p-12 text-center space-y-3">
+        <div className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-rose-500/30 bg-rose-500/10 text-rose-400">
+          <StopCircle className="h-6 w-6" />
+        </div>
+        <h2 className="text-xl font-extrabold text-white">Round Stopped</h2>
+        <p className="mx-auto max-w-md text-sm text-slate-400">
+          Your active play for this round has ended. Wait for the round timer to finish to view the final room standings.
+        </p>
+      </section>
+    );
+  }
 
   return (
     <section
@@ -107,29 +176,52 @@ export const QuestionArena = memo(function QuestionArena({
         <input
           ref={inputRef}
           type="text"
-          inputMode="numeric"
+          inputMode="decimal"
           autoComplete="off"
+          disabled={isFrozen || isPendingLag}
           value={inputAnswer}
           onChange={(e) => handleInputChange(e.target.value)}
-          placeholder="Final answer"
+          placeholder={isFrozen ? 'Paused…' : 'Final answer'}
           aria-label="Enter final answer"
-          className="flex-1 rounded-xl border-2 border-white/20 bg-[#0B1120] px-4 py-3.5 text-center font-mono text-3xl font-extrabold text-white placeholder-slate-600 focus:border-amber-400 focus:outline-none"
+          className="flex-1 rounded-xl border-2 border-white/20 bg-[#0B1120] px-4 py-3.5 text-center font-mono text-3xl font-extrabold text-white placeholder-slate-600 focus:border-amber-400 focus:outline-none disabled:opacity-50"
         />
         <button
           type="submit"
-          className="rounded-xl bg-amber-400 px-6 py-3.5 text-sm font-extrabold text-slate-950 hover:bg-amber-300 active:scale-[0.98] transition-all duration-100 whitespace-nowrap shrink-0"
+          disabled={isFrozen || isPendingLag}
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-400 px-6 py-3.5 text-sm font-extrabold text-slate-950 hover:bg-amber-300 active:scale-[0.98] transition-all duration-100 whitespace-nowrap shrink-0 disabled:opacity-50"
         >
-          Check
+          {isPendingLag ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>Syncing…</span>
+            </>
+          ) : (
+            <span>Check</span>
+          )}
         </button>
         <button
           type="button"
-          onClick={onSkip}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-[#0B1120] px-4 py-3.5 text-sm font-bold text-slate-300 hover:bg-white/10 hover:text-white active:scale-[0.98] transition-all duration-100 whitespace-nowrap shrink-0"
+          disabled={isFrozen || isPendingLag}
+          onClick={handleSkipClick}
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-[#0B1120] px-4 py-3.5 text-sm font-bold text-slate-300 hover:bg-white/10 hover:text-white active:scale-[0.98] transition-all duration-100 whitespace-nowrap shrink-0 disabled:opacity-50"
         >
           <SkipForward className="h-4 w-4" />
           <span>Skip</span>
         </button>
       </form>
+
+      {isFrozen && (
+        <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300">
+          <PauseCircle className="h-3.5 w-3.5" />
+          <span>Input temporarily paused — syncing with room…</span>
+        </p>
+      )}
+
+      {!isFrozen && isPendingLag && (
+        <p className="mt-3 text-xs font-semibold text-amber-300">
+          Connection slow — waiting for server response…
+        </p>
+      )}
 
       {question.unit && (
         <p className="mt-3 text-xs font-medium text-slate-400">

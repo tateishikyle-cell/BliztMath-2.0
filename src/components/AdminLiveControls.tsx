@@ -1,0 +1,456 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Flame,
+  Gauge,
+  PauseCircle,
+  PlayCircle,
+  RotateCcw,
+  Send,
+  ShieldCheck,
+  StopCircle,
+} from 'lucide-react';
+import {
+  AdminCustomQuestionPayload,
+  AdminHardQuestionPreset,
+  RoomPlayer,
+} from '../types/game';
+
+interface AdminLiveControlsProps {
+  isSolo: boolean;
+  myClientId: string;
+  players: RoomPlayer[];
+  myScore: number;
+  correctCount: number;
+  wrongCount: number;
+  streak: number;
+  onAdjustLiveStats: (next: {
+    score: number;
+    correctCount: number;
+    wrongCount: number;
+    streak: number;
+  }) => void;
+  onSendOpponentEffect: (effect: {
+    targetClientId: string;
+    lagMs: number;
+    frozen: boolean;
+    stopped: boolean;
+    forcedPreset: AdminHardQuestionPreset | null;
+    customQuestion?: AdminCustomQuestionPayload | null;
+  }) => void;
+}
+
+const LAG_OPTIONS = [
+  { label: 'No Lag', ms: 0 },
+  { label: '800ms', ms: 800 },
+  { label: '2s Lag', ms: 2000 },
+  { label: '4s Lag', ms: 4000 },
+  { label: '7s Lag', ms: 7000 },
+];
+
+const HARD_PRESETS: Array<{ id: AdminHardQuestionPreset; label: string }> = [
+  { id: 'transcendent_percent', label: 'Transcendental %' },
+  { id: 'insane_algebra', label: 'Insane Algebra' },
+  { id: 'mega_multiply', label: '4-Digit Multiply' },
+  { id: 'transcendent_powers', label: 'Power Chains' },
+];
+
+export function AdminLiveControls({
+  isSolo,
+  myClientId,
+  players,
+  myScore,
+  correctCount,
+  wrongCount,
+  streak,
+  onAdjustLiveStats,
+  onSendOpponentEffect,
+}: AdminLiveControlsProps) {
+  const opponents = players.filter((p) => p.clientId !== myClientId);
+
+  const [scoreDraft, setScoreDraft] = useState(String(myScore));
+  const [correctDraft, setCorrectDraft] = useState(String(correctCount));
+  const [wrongDraft, setWrongDraft] = useState(String(wrongCount));
+  const [streakDraft, setStreakDraft] = useState(String(streak));
+
+  const [targetClientId, setTargetClientId] = useState<string>('ALL');
+  const [lagMs, setLagMs] = useState<number>(0);
+  const [frozen, setFrozen] = useState<boolean>(false);
+  const [stopped, setStopped] = useState<boolean>(false);
+  const [forcedPreset, setForcedPreset] = useState<AdminHardQuestionPreset | null>(null);
+  const [customExpr, setCustomExpr] = useState('');
+  const [customAnswer, setCustomAnswer] = useState('');
+  const [customError, setCustomError] = useState<string | null>(null);
+  const [statusNote, setStatusNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    setScoreDraft(String(myScore));
+    setCorrectDraft(String(correctCount));
+    setWrongDraft(String(wrongCount));
+    setStreakDraft(String(streak));
+  }, [myScore, correctCount, wrongCount, streak]);
+
+  const handleApplyLiveStats = (e: React.FormEvent) => {
+    e.preventDefault();
+    const nextScore = Math.round(Number(scoreDraft) || 0);
+    const nextCorrect = Math.max(0, Math.round(Number(correctDraft) || 0));
+    const nextWrong = Math.max(0, Math.round(Number(wrongDraft) || 0));
+    const nextStreak = Math.max(0, Math.round(Number(streakDraft) || 0));
+    onAdjustLiveStats({
+      score: nextScore,
+      correctCount: nextCorrect,
+      wrongCount: nextWrong,
+      streak: nextStreak,
+    });
+    setStatusNote('Live round stats applied.');
+  };
+
+  const pushEffect = (overrides: {
+    targetClientId?: string;
+    lagMs?: number;
+    frozen?: boolean;
+    stopped?: boolean;
+    forcedPreset?: AdminHardQuestionPreset | null;
+    customQuestion?: AdminCustomQuestionPayload | null;
+    note?: string;
+  }) => {
+    const nextTarget = overrides.targetClientId ?? targetClientId;
+    const nextLag = overrides.lagMs ?? lagMs;
+    const nextFrozen = overrides.frozen ?? frozen;
+    const nextStopped = overrides.stopped ?? stopped;
+    const nextPreset =
+      overrides.forcedPreset !== undefined ? overrides.forcedPreset : forcedPreset;
+
+    setLagMs(nextLag);
+    setFrozen(nextFrozen);
+    setStopped(nextStopped);
+    setForcedPreset(nextPreset);
+    onSendOpponentEffect({
+      targetClientId: nextTarget,
+      lagMs: nextLag,
+      frozen: nextFrozen,
+      stopped: nextStopped,
+      forcedPreset: nextPreset,
+      customQuestion: overrides.customQuestion ?? null,
+    });
+    if (overrides.note) {
+      setStatusNote(overrides.note);
+    }
+  };
+
+  const handleSendCustomQuestion = (e: React.FormEvent) => {
+    e.preventDefault();
+    const expr = customExpr.trim();
+    const parsedAns = Number(customAnswer.trim());
+    if (!expr) {
+      setCustomError('Enter a question prompt.');
+      return;
+    }
+    if (!customAnswer.trim() || !Number.isFinite(parsedAns)) {
+      setCustomError('Enter a valid numeric answer (integers or decimals).');
+      return;
+    }
+    setCustomError(null);
+    pushEffect({
+      forcedPreset: 'custom',
+      customQuestion: { expression: expr, answer: parsedAns },
+      note: 'Custom question sent to opponent.',
+    });
+  };
+
+  const handleFillTranscendentSample = () => {
+    const sampleBases = [742, 1250, 1890, 2640, 3140];
+    const base = sampleBases[Math.floor(Math.random() * sampleBases.length)];
+    const ans = Math.round(((Math.PI * Math.E) / 100) * base * 100) / 100;
+    setCustomExpr(`Round to 2 decimal places: What is (π × e)% of ${base}?`);
+    setCustomAnswer(String(ans));
+    setCustomError(null);
+  };
+
+  return (
+    <section className="rounded-2xl border border-amber-400/35 bg-[#131C2E] p-5 sm:p-6 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-amber-400">
+          <ShieldCheck className="h-4 w-4" />
+          <span>Admin Match Controls</span>
+        </div>
+        {statusNote && <span className="text-xs font-semibold text-emerald-400">{statusNote}</span>}
+      </div>
+
+      {/* Live Score / Correct / Wrong / Streak Override */}
+      <form onSubmit={handleApplyLiveStats} className="space-y-2.5">
+        <div className="text-xs font-semibold text-slate-300">
+          Edit Live Round Stats (Correct / Wrong / Score / Streak)
+        </div>
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5 items-end">
+          <label className="block space-y-1">
+            <span className="block text-[11px] font-medium text-slate-400">Score</span>
+            <input
+              type="number"
+              value={scoreDraft}
+              onChange={(e) => setScoreDraft(e.target.value)}
+              className="w-full rounded-lg border border-white/15 bg-[#0B1120] px-3 py-2 font-mono text-sm font-bold text-white focus:border-amber-400 focus:outline-none"
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="block text-[11px] font-medium text-slate-400">Correct</span>
+            <input
+              type="number"
+              min={0}
+              value={correctDraft}
+              onChange={(e) => setCorrectDraft(e.target.value)}
+              className="w-full rounded-lg border border-white/15 bg-[#0B1120] px-3 py-2 font-mono text-sm font-bold text-emerald-400 focus:border-amber-400 focus:outline-none"
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="block text-[11px] font-medium text-slate-400">Wrong</span>
+            <input
+              type="number"
+              min={0}
+              value={wrongDraft}
+              onChange={(e) => setWrongDraft(e.target.value)}
+              className="w-full rounded-lg border border-white/15 bg-[#0B1120] px-3 py-2 font-mono text-sm font-bold text-rose-400 focus:border-amber-400 focus:outline-none"
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="block text-[11px] font-medium text-slate-400">Streak</span>
+            <input
+              type="number"
+              min={0}
+              value={streakDraft}
+              onChange={(e) => setStreakDraft(e.target.value)}
+              className="w-full rounded-lg border border-white/15 bg-[#0B1120] px-3 py-2 font-mono text-sm font-bold text-sky-400 focus:border-amber-400 focus:outline-none"
+            />
+          </label>
+          <button
+            type="submit"
+            className="rounded-lg bg-amber-400 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-300 transition-colors h-[38px]"
+          >
+            Apply Live
+          </button>
+        </div>
+      </form>
+
+      {/* Online Opponent Controls */}
+      {!isSolo && (
+        <div className="border-t border-white/10 pt-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs font-bold uppercase tracking-wider text-slate-300">
+              Online Opponent Controls
+            </div>
+            <div className="flex items-center gap-2">
+              <label htmlFor="admin-target-opponent" className="text-xs text-slate-400">
+                Target:
+              </label>
+              <select
+                id="admin-target-opponent"
+                value={targetClientId}
+                onChange={(e) => setTargetClientId(e.target.value)}
+                className="rounded-lg border border-white/15 bg-[#0B1120] px-3 py-1.5 text-xs font-bold text-white focus:border-amber-400 focus:outline-none"
+              >
+                <option value="ALL">
+                  All Opponents ({opponents.length})
+                </option>
+                {opponents.map((op) => (
+                  <option key={op.clientId} value={op.clientId}>
+                    {op.name} ({op.score} pts)
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() =>
+                  pushEffect({
+                    targetClientId: 'ALL',
+                    lagMs: 0,
+                    frozen: false,
+                    stopped: false,
+                    forcedPreset: null,
+                    customQuestion: null,
+                    note: 'All opponent effects cleared.',
+                  })
+                }
+                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#0B1120] px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>Reset All</span>
+              </button>
+            </div>
+          </div>
+
+          {opponents.length === 0 ? (
+            <p className="text-xs text-slate-400">
+              No opponents are currently in this room. Invite another player to control lag, play status, and questions.
+            </p>
+          ) : (
+            <div className="space-y-4">
+              {/* Lag & Freeze/Stop Row */}
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div className="rounded-xl border border-white/10 bg-[#0B1120] p-3.5 space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
+                    <Gauge className="h-3.5 w-3.5 text-amber-400" />
+                    <span>Opponent Lag Delay</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {LAG_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.ms}
+                        type="button"
+                        onClick={() =>
+                          pushEffect({
+                            lagMs: opt.ms,
+                            note: opt.ms === 0 ? 'Opponent lag disabled.' : `Opponent lag set to ${opt.label}.`,
+                          })
+                        }
+                        className={`rounded-lg px-2.5 py-1.5 font-mono text-xs font-bold transition-colors ${
+                          lagMs === opt.ms
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'border border-white/10 bg-[#131C2E] text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-white/10 bg-[#0B1120] p-3.5 space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
+                    <PauseCircle className="h-3.5 w-3.5 text-rose-400" />
+                    <span>Freeze / Stop Playing</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        pushEffect({
+                          frozen: !frozen,
+                          note: !frozen ? 'Opponent input frozen.' : 'Opponent input resumed.',
+                        })
+                      }
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                        frozen
+                          ? 'bg-sky-500 text-slate-950'
+                          : 'border border-white/15 bg-[#131C2E] text-slate-200 hover:bg-white/10'
+                      }`}
+                    >
+                      {frozen ? <PlayCircle className="h-3.5 w-3.5" /> : <PauseCircle className="h-3.5 w-3.5" />}
+                      <span>{frozen ? 'Unfreeze Input' : 'Freeze Input'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        pushEffect({
+                          stopped: !stopped,
+                          note: !stopped ? 'Opponent round stopped.' : 'Opponent allowed to play again.',
+                        })
+                      }
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                        stopped
+                          ? 'bg-emerald-500 text-slate-950'
+                          : 'border border-rose-500/40 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25'
+                      }`}
+                    >
+                      <StopCircle className="h-3.5 w-3.5" />
+                      <span>{stopped ? 'Resume Opponent' : 'Stop Playing'}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Hard Question Presets */}
+              <div className="rounded-xl border border-white/10 bg-[#0B1120] p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
+                    <Flame className="h-3.5 w-3.5 text-amber-400" />
+                    <span>Give Opponent Hard Questions</span>
+                  </div>
+                  {forcedPreset && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        pushEffect({
+                          forcedPreset: null,
+                          customQuestion: null,
+                          note: 'Restored normal room questions for opponent.',
+                        })
+                      }
+                      className="text-xs font-semibold text-slate-400 hover:text-white"
+                    >
+                      Return to Normal
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {HARD_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() =>
+                        pushEffect({
+                          forcedPreset: preset.id,
+                          customQuestion: null,
+                          note: `Sent ${preset.label} questions to opponent.`,
+                        })
+                      }
+                      className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                        forcedPreset === preset.id
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'border border-white/15 bg-[#131C2E] text-slate-200 hover:border-amber-400/50 hover:text-white'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+
+                <form onSubmit={handleSendCustomQuestion} className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-12">
+                  <input
+                    type="text"
+                    maxLength={220}
+                    value={customExpr}
+                    onChange={(e) => {
+                      setCustomExpr(e.target.value);
+                      if (customError) setCustomError(null);
+                    }}
+                    placeholder="Custom question (e.g. Round to 2 decimals: What is (π × e)% of 1250?)"
+                    className="sm:col-span-6 rounded-lg border border-white/15 bg-[#131C2E] px-3 py-2 text-xs font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={customAnswer}
+                    onChange={(e) => {
+                      setCustomAnswer(e.target.value);
+                      if (customError) setCustomError(null);
+                    }}
+                    placeholder="Exact answer (e.g. 106.75)"
+                    className="sm:col-span-3 rounded-lg border border-white/15 bg-[#131C2E] px-3 py-2 font-mono text-xs font-bold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+                  />
+                  <div className="sm:col-span-3 flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleFillTranscendentSample}
+                      title="Fill sample transcendental percentage question"
+                      className="rounded-lg border border-white/15 bg-[#131C2E] px-2.5 py-2 text-[11px] font-semibold text-slate-300 hover:text-white whitespace-nowrap"
+                    >
+                      π% Sample
+                    </button>
+                    <button
+                      type="submit"
+                      className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500 px-3 py-2 text-xs font-extrabold text-slate-950 hover:bg-sky-400 transition-colors whitespace-nowrap"
+                    >
+                      <Send className="h-3 w-3" />
+                      <span>Send</span>
+                    </button>
+                  </div>
+                </form>
+                {customError && <p className="text-xs font-semibold text-rose-400">{customError}</p>}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

@@ -160,10 +160,34 @@ export interface UserStats {
   recentMatches: MatchSummary[];
 }
 
+export type AdminHardQuestionPreset =
+  | 'transcendent_percent'
+  | 'insane_algebra'
+  | 'mega_multiply'
+  | 'transcendent_powers'
+  | 'custom';
+
+export interface AdminCustomQuestionPayload {
+  expression: string;
+  answer: number;
+  unit?: string;
+}
+
+export interface AdminOpponentEffect {
+  targetClientId: string;
+  lagMs: number;
+  frozen: boolean;
+  stopped: boolean;
+  forcedPreset: AdminHardQuestionPreset | null;
+  customQuestion?: AdminCustomQuestionPayload | null;
+  seq: number;
+}
+
 export interface AccountUser {
   id: string;
   username: string;
   isAdmin?: boolean;
+  adminGateEligible?: boolean;
   createdAt: number;
   stats: UserStats;
 }
