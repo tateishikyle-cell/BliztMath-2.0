@@ -16,6 +16,10 @@ class SoundEffects {
     return this.ctx;
   }
 
+  public warmup() {
+    this.getContext();
+  }
+
   public setMuted(muted: boolean) {
     this.muted = muted;
   }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Check, RotateCcw, SkipForward, X } from 'lucide-react';
 import { MathOperation, QuestionReviewItem } from '../types/game';
 import { OPERATION_CATALOG } from '../utils/mathGenerator';
@@ -10,7 +10,7 @@ interface PostMatchReviewProps {
 
 type StatusFilter = 'all' | 'needs-review' | 'correct';
 
-export function PostMatchReview({ items, onPracticeMissedTopics }: PostMatchReviewProps) {
+export const PostMatchReview = memo(function PostMatchReview({ items, onPracticeMissedTopics }: PostMatchReviewProps) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [topicFilter, setTopicFilter] = useState<MathOperation | 'all'>('all');
 
@@ -210,4 +210,4 @@ export function PostMatchReview({ items, onPracticeMissedTopics }: PostMatchRevi
       )}
     </section>
   );
-}
+});

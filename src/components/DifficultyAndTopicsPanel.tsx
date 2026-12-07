@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { DifficultyPreset, MathOperation, MathQuestion, RoomSettings } from '../types/game';
 import {
@@ -16,7 +16,14 @@ interface DifficultyAndTopicsPanelProps {
   disabled?: boolean;
 }
 
-export function DifficultyAndTopicsPanel({
+const PRESET_LIST: DifficultyPreset[] = ['easy', 'medium', 'hard', 'extreme', 'insane', 'custom'];
+const DURATION_OPTIONS = [30, 60, 90, 120];
+const LEVEL_SLOTS = Array.from({ length: MAX_DIFFICULTY_LEVEL }, (_, idx) => {
+  const lv = idx + 1;
+  return { level: lv, label: getDifficultyMeta(lv).label };
+});
+
+export const DifficultyAndTopicsPanel = memo(function DifficultyAndTopicsPanel({
   settings,
   onChange,
   disabled = false,
@@ -24,16 +31,12 @@ export function DifficultyAndTopicsPanel({
   const [sampleQuestion, setSampleQuestion] = useState<MathQuestion>(() =>
     generateQuestion(settings)
   );
+  const opsKey = settings.operations.join(',');
 
   useEffect(() => {
     setSampleQuestion(generateQuestion(settings));
-  }, [
-    settings.level,
-    settings.minNumber,
-    settings.maxNumber,
-    settings.allowNegatives,
-    settings.operations,
-  ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.level, settings.minNumber, settings.maxNumber, settings.allowNegatives, opsKey]);
 
   const levelMeta = getDifficultyMeta(settings.level);
 
@@ -137,7 +140,7 @@ export function DifficultyAndTopicsPanel({
             role="group"
             aria-label="Difficulty presets"
           >
-            {(['easy', 'medium', 'hard', 'extreme', 'insane', 'custom'] as DifficultyPreset[]).map((preset) => (
+            {PRESET_LIST.map((preset) => (
               <button
                 key={preset}
                 type="button"
@@ -178,8 +181,7 @@ export function DifficultyAndTopicsPanel({
             role="group"
             aria-label="Difficulty level segments"
           >
-            {Array.from({ length: MAX_DIFFICULTY_LEVEL }, (_, idx) => {
-              const lv = idx + 1;
+            {LEVEL_SLOTS.map(({ level: lv, label }) => {
               const active = lv <= settings.level;
               return (
                 <button
@@ -188,7 +190,7 @@ export function DifficultyAndTopicsPanel({
                   disabled={disabled}
                   onClick={() => handleLevelChange(lv)}
                   aria-label={`Difficulty level ${lv}`}
-                  title={`Level ${lv}: ${getDifficultyMeta(lv).label}`}
+                  title={`Level ${lv}: ${label}`}
                   className="group flex flex-col items-center gap-1 focus-visible:outline-none disabled:cursor-not-allowed"
                 >
                   <span
@@ -322,7 +324,7 @@ export function DifficultyAndTopicsPanel({
           <div>
             <span className="block text-xs font-medium text-slate-400 mb-2">Match Duration</span>
             <div className="grid grid-cols-4 gap-1.5 rounded-lg border border-white/10 bg-[#0B1120] p-1">
-              {[30, 60, 90, 120].map((sec) => (
+              {DURATION_OPTIONS.map((sec) => (
                 <button
                   key={sec}
                   type="button"
@@ -395,4 +397,4 @@ export function DifficultyAndTopicsPanel({
       </section>
     </div>
   );
-}
+});

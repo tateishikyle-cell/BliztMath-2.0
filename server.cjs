@@ -8,7 +8,6 @@ const { Server } = require('socket.io');
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
-  cors: { origin: '*' },
   transports: ['websocket', 'polling'],
   pingInterval: 10000,
   pingTimeout: 10000,
@@ -39,16 +38,16 @@ const VALID_OPERATIONS = new Set([
   'word',
 ]);
 
+const SESSION_COOKIE_NAME = 'blitzmath_session';
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
-const TOKEN_SECRET =
-  process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16
-    ? process.env.SESSION_SECRET.trim()
-    : crypto.randomBytes(32).toString('hex');
-const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 let usersCache = null;
-let writeQueue = Promise.resolve();
+let sessionsCache = null;
+let usersWriteQueue = Promise.resolve();
+let sessionsWriteQueue = Promise.resolve();
 
 function createEmptyStats() {
   return {
@@ -89,14 +88,84 @@ function loadUsers() {
 
 function saveUsers(users) {
   usersCache = users;
-  const payload = JSON.stringify({ users }, null, 2);
-  writeQueue = writeQueue.then(async () => {
+  const payload = JSON.stringify({ users });
+  usersWriteQueue = usersWriteQueue.then(async () => {
     await fs.promises.mkdir(DATA_DIR, { recursive: true });
     const tmpFile = `${USERS_FILE}.${process.pid}.${Date.now()}.tmp`;
     await fs.promises.writeFile(tmpFile, payload, 'utf8');
     await fs.promises.rename(tmpFile, USERS_FILE);
   });
-  return writeQueue;
+  return usersWriteQueue;
+}
+
+function loadSessions() {
+  if (sessionsCache !== null) return sessionsCache;
+  try {
+    if (!fs.existsSync(SESSIONS_FILE)) {
+      sessionsCache = [];
+      return sessionsCache;
+    }
+    const raw = fs.readFileSync(SESSIONS_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed && parsed.sessions)) {
+      const now = Date.now();
+      sessionsCache = parsed.sessions.filter(
+        (s) => s && typeof s.tokenHash === 'string' && typeof s.userId === 'string' && s.expiresAt > now
+      );
+      return sessionsCache;
+    }
+  } catch (err) {
+    console.error('Failed to read sessions store:', err);
+  }
+  sessionsCache = [];
+  return sessionsCache;
+}
+
+function saveSessions(sessions) {
+  sessionsCache = sessions;
+  const payload = JSON.stringify({ sessions });
+  sessionsWriteQueue = sessionsWriteQueue.then(async () => {
+    await fs.promises.mkdir(DATA_DIR, { recursive: true });
+    const tmpFile = `${SESSIONS_FILE}.${process.pid}.${Date.now()}.tmp`;
+    await fs.promises.writeFile(tmpFile, payload, 'utf8');
+    await fs.promises.rename(tmpFile, SESSIONS_FILE);
+  });
+  return sessionsWriteQueue;
+}
+
+function hashSessionToken(rawToken) {
+  return crypto.createHash('sha256').update(rawToken).digest('hex');
+}
+
+async function createSessionForUser(user) {
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashSessionToken(rawToken);
+  const now = Date.now();
+  const active = loadSessions().filter((s) => s.expiresAt > now);
+  const otherUsers = active.filter((s) => s.userId !== user.id);
+  const thisUser = active.filter((s) => s.userId === user.id).slice(-9);
+  const nextSessions = [
+    ...otherUsers,
+    ...thisUser,
+    {
+      tokenHash,
+      userId: user.id,
+      createdAt: now,
+      expiresAt: now + SESSION_TTL_MS,
+    },
+  ];
+  await saveSessions(nextSessions);
+  return rawToken;
+}
+
+async function revokeSessionToken(rawToken) {
+  if (!rawToken) return;
+  const tokenHash = hashSessionToken(rawToken);
+  const current = loadSessions();
+  const filtered = current.filter((s) => s.tokenHash !== tokenHash);
+  if (filtered.length !== current.length) {
+    await saveSessions(filtered);
+  }
 }
 
 function hashPassword(password) {
@@ -128,43 +197,23 @@ function verifyPassword(password, storedHash) {
   });
 }
 
-function signAuthToken(user) {
-  const now = Date.now();
-  const payload = {
-    sub: user.id,
-    username: user.username,
-    iat: now,
-    exp: now + TOKEN_TTL_MS,
-  };
-  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
-  const sig = crypto.createHmac('sha256', TOKEN_SECRET).update(encoded).digest('base64url');
-  return `${encoded}.${sig}`;
-}
-
-function verifyAuthToken(token) {
-  if (!token || typeof token !== 'string') return null;
-  const dotIdx = token.indexOf('.');
-  if (dotIdx <= 0) return null;
-  const encoded = token.slice(0, dotIdx);
-  const sig = token.slice(dotIdx + 1);
-  if (!encoded || !sig) return null;
-
-  const expectedSig = crypto.createHmac('sha256', TOKEN_SECRET).update(encoded).digest('base64url');
-  try {
-    const sigBuf = Buffer.from(sig, 'utf8');
-    const expBuf = Buffer.from(expectedSig, 'utf8');
-    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
-      return null;
+function parseCookies(cookieHeader) {
+  const result = {};
+  if (!cookieHeader || typeof cookieHeader !== 'string') return result;
+  const pairs = cookieHeader.split(';');
+  for (const pair of pairs) {
+    const eqIdx = pair.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = pair.slice(0, eqIdx).trim();
+    const val = pair.slice(eqIdx + 1).trim();
+    if (!key) continue;
+    try {
+      result[key] = decodeURIComponent(val);
+    } catch {
+      result[key] = val;
     }
-    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
-    if (!parsed || typeof parsed.sub !== 'string' || typeof parsed.exp !== 'number') {
-      return null;
-    }
-    if (Date.now() > parsed.exp) return null;
-    return parsed;
-  } catch {
-    return null;
   }
+  return result;
 }
 
 function findUserById(userId) {
@@ -172,15 +221,76 @@ function findUserById(userId) {
 }
 
 function findUserByToken(token) {
-  const payload = verifyAuthToken(token);
-  if (!payload) return undefined;
-  return findUserById(payload.sub);
+  if (!token || typeof token !== 'string' || token.length < 32) return undefined;
+  const tokenHash = hashSessionToken(token);
+  const now = Date.now();
+  const sessions = loadSessions();
+  const session = sessions.find((s) => s.tokenHash === tokenHash && s.expiresAt > now);
+  if (!session) return undefined;
+  if (session.expiresAt - now < SESSION_TTL_MS - 24 * 60 * 60 * 1000) {
+    session.expiresAt = now + SESSION_TTL_MS;
+    saveSessions(sessions).catch(() => {});
+  }
+  return findUserById(session.userId);
 }
 
 function extractBearerToken(authHeader) {
   if (!authHeader || typeof authHeader !== 'string') return undefined;
   if (!authHeader.startsWith('Bearer ')) return undefined;
   return authHeader.slice(7).trim();
+}
+
+function extractRequestToken(req) {
+  const bearer = extractBearerToken(req.headers.authorization);
+  if (bearer) return bearer;
+  const cookies = parseCookies(req.headers.cookie);
+  return cookies[SESSION_COOKIE_NAME];
+}
+
+function getCookieOptions(req) {
+  const fwdProto = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  const originIsHttps =
+    typeof req.headers.origin === 'string' && req.headers.origin.startsWith('https://');
+  const isHttps = req.secure || fwdProto === 'https' || originIsHttps;
+  if (isHttps) {
+    return {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'none',
+      partitioned: true,
+      path: '/',
+      maxAge: SESSION_TTL_MS,
+    };
+  }
+  return {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: SESSION_TTL_MS,
+  };
+}
+
+function isTrustedCookieMutation(req) {
+  if (req.headers['x-requested-with'] === 'XMLHttpRequest') {
+    return true;
+  }
+  const origin = req.headers.origin;
+  const allowedHosts = [req.headers['x-forwarded-host'], req.headers.host]
+    .flatMap((val) => (typeof val === 'string' ? val.split(',') : []))
+    .map((val) => val.trim())
+    .filter(Boolean);
+  if (origin && allowedHosts.length > 0) {
+    try {
+      const originHost = new URL(origin).host;
+      return allowedHosts.includes(originHost);
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 function serializePublicUser(user) {
@@ -362,7 +472,8 @@ app.post('/api/auth/register', async (req, res) => {
     };
 
     await saveUsers([...users, newUser]);
-    const token = signAuthToken(newUser);
+    const token = await createSessionForUser(newUser);
+    res.cookie(SESSION_COOKIE_NAME, token, getCookieOptions(req));
     return res.status(201).json({ token, user: serializePublicUser(newUser) });
   } catch (err) {
     console.error('Register error:', err);
@@ -390,29 +501,50 @@ app.post('/api/auth/login', async (req, res) => {
       return res.status(401).json({ message: 'Invalid username or password.' });
     }
 
-    const token = signAuthToken(user);
+    const token = await createSessionForUser(user);
+    res.cookie(SESSION_COOKIE_NAME, token, getCookieOptions(req));
     return res.json({ token, user: serializePublicUser(user) });
   } catch (err) {
     console.error('Login error:', err);
-    return res.status(500).json({ message: 'Unable to sign in right now.' });
+    return res.status(500).json({ message: 'Unable to log in right now.' });
   }
 });
 
+app.post('/api/auth/logout', async (req, res) => {
+  if (!isTrustedCookieMutation(req)) {
+    return res.status(403).json({ message: 'Forbidden.' });
+  }
+  const token = extractRequestToken(req);
+  await revokeSessionToken(token);
+  const { maxAge: _maxAge, ...clearOpts } = getCookieOptions(req);
+  res.clearCookie(SESSION_COOKIE_NAME, clearOpts);
+  return res.json({ ok: true });
+});
+
 app.get('/api/account/me', (req, res) => {
-  const token = extractBearerToken(req.headers.authorization);
+  const cookies = parseCookies(req.headers.cookie);
+  const cookieToken = cookies[SESSION_COOKIE_NAME];
+  const token = extractBearerToken(req.headers.authorization) || cookieToken;
   const user = findUserByToken(token);
   if (!user) {
-    return res.status(401).json({ message: 'Session expired or not signed in.' });
+    return res.status(401).json({ message: 'Not logged in.' });
   }
-  return res.json({ user: serializePublicUser(user) });
+  const cookieActive = Boolean(cookieToken && findUserByToken(cookieToken)?.id === user.id);
+  if (cookieActive) {
+    res.cookie(SESSION_COOKIE_NAME, cookieToken, getCookieOptions(req));
+  }
+  return res.json({ user: serializePublicUser(user), cookieActive });
 });
 
 app.post('/api/account/record-match', async (req, res) => {
   try {
-    const token = extractBearerToken(req.headers.authorization);
+    if (!isTrustedCookieMutation(req)) {
+      return res.status(403).json({ message: 'Forbidden.' });
+    }
+    const token = extractRequestToken(req);
     const user = findUserByToken(token);
     if (!user) {
-      return res.status(401).json({ message: 'Sign in required to save stats.' });
+      return res.status(401).json({ message: 'Log in required to save stats.' });
     }
 
     const matchKey =
@@ -525,9 +657,19 @@ app.post('/api/account/record-match', async (req, res) => {
 
 app.use(express.static(path.join(__dirname, 'dist')));
 
+function resolveSocketUser(socket, payloadToken) {
+  if (payloadToken) {
+    const byPayload = findUserByToken(payloadToken);
+    if (byPayload) return byPayload;
+  }
+  const cookieHeader = socket.handshake && socket.handshake.headers && socket.handshake.headers.cookie;
+  const cookies = parseCookies(cookieHeader);
+  return findUserByToken(cookies[SESSION_COOKIE_NAME]);
+}
+
 io.on('connection', (socket) => {
   socket.on('room:create', (payload = {}) => {
-    const verifiedUser = findUserByToken(payload.authToken);
+    const verifiedUser = resolveSocketUser(socket, payload.authToken);
     if (!verifiedUser) {
       socket.emit('room:error', {
         message: 'Log in required to create online matches. Guests can practice solo.',
@@ -575,7 +717,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('room:join', (payload = {}) => {
-    const verifiedUser = findUserByToken(payload.authToken);
+    const verifiedUser = resolveSocketUser(socket, payload.authToken);
     if (!verifiedUser) {
       socket.emit('room:error', {
         message: 'Log in required to join online matches. Guests can practice solo.',
@@ -630,7 +772,7 @@ io.on('connection', (socket) => {
     const cleanId = (payload.roomId || '').trim().toUpperCase();
     if (!cleanId) return;
 
-    const verifiedUser = findUserByToken(payload.authToken);
+    const verifiedUser = resolveSocketUser(socket, payload.authToken);
     if (!verifiedUser) {
       socket.emit('room:error', {
         message: 'Log in required for online matches.',

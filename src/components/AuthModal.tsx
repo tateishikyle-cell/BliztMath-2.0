@@ -60,10 +60,17 @@ export function AuthModal({
     setSubmitting(true);
     setError(null);
     try {
+      if (typeof document.requestStorageAccess === 'function') {
+        await document.requestStorageAccess().catch(() => {});
+      }
       const endpoint = mode === 'register' ? '/api/auth/register' : '/api/auth/login';
       const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
         body: JSON.stringify({ username: cleanUser, password }),
       });
       const data = await res.json().catch(() => ({}));

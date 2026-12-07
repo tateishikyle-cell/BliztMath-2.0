@@ -1,16 +1,16 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import {
   BarChart3,
   Check,
   Copy,
+  ExternalLink,
   Home,
   Lock,
   LogIn,
   LogOut,
   Play,
   RotateCcw,
-  SkipForward,
   SlidersHorizontal,
   Target,
   Trophy,
@@ -21,7 +21,9 @@ import {
 } from 'lucide-react';
 import { AuthModal } from './components/AuthModal';
 import { DifficultyAndTopicsPanel } from './components/DifficultyAndTopicsPanel';
+import { MatchCountdown } from './components/MatchCountdown';
 import { PostMatchReview } from './components/PostMatchReview';
+import { QuestionArena } from './components/QuestionArena';
 import { StatsAndPracticeView } from './components/StatsAndPracticeView';
 import {
   AccountUser,
@@ -68,6 +70,7 @@ export default function App() {
   const socketRef = useRef<Socket | null>(null);
   if (!socketRef.current) {
     socketRef.current = io({
+      withCredentials: true,
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionAttempts: Infinity,
@@ -78,6 +81,8 @@ export default function App() {
 
   const [accountUser, setAccountUser] = useState<AccountUser | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(null);
+  const [authRestoring, setAuthRestoring] = useState(true);
+  const [cookieBlockedHint, setCookieBlockedHint] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
   const [isPersonalPractice, setIsPersonalPractice] = useState(false);
@@ -101,13 +106,12 @@ export default function App() {
   const [wrongCount, setWrongCount] = useState(0);
   const [streak, setStreak] = useState(0);
   const [endsAt, setEndsAt] = useState<number | null>(null);
-  const [timeLeft, setTimeLeft] = useState(60);
+  const [focusSignal, setFocusSignal] = useState(0);
 
   const [question, setQuestion] = useState<MathQuestion>(() =>
     generateQuestion(INITIAL_ROOM_SETTINGS)
   );
   const [questionNumber, setQuestionNumber] = useState(1);
-  const [inputAnswer, setInputAnswer] = useState('');
   const [lastResult, setLastResult] = useState<{
     type: 'correct' | 'wrong' | 'skipped';
     message: string;
@@ -115,20 +119,22 @@ export default function App() {
   const [reviewItems, setReviewItems] = useState<QuestionReviewItem[]>([]);
 
   const nicknameRef = useRef<HTMLInputElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
   const questionStartedAtRef = useRef<number>(Date.now());
   const prevStatusRef = useRef<string | null>(null);
   const prevRoundIdRef = useRef<number | null>(null);
   const endsAtRef = useRef<number | null>(null);
   const finishRequestedRoundRef = useRef<number | null>(null);
   const finishFallbackTimerRef = useRef<number | null>(null);
-  const lastSoundSecRef = useRef<number>(-1);
 
   const authTokenRef = useRef<string | null>(null);
+  const authChannelRef = useRef<BroadcastChannel | null>(null);
   const activeRoomIdRef = useRef<string | null>(null);
   const playerNameRef = useRef<string>('');
   const isSoloRef = useRef<boolean>(false);
   const currentRoundIdRef = useRef<number>(0);
+  const localSettingsRef = useRef<RoomSettings>(INITIAL_ROOM_SETTINGS);
+  const lastRoomStateAtRef = useRef<number>(0);
+  const settingsEmitTimerRef = useRef<number | null>(null);
   const personalWeightsRef = useRef<Partial<Record<MathOperation, number>> | undefined>(undefined);
   const matchKeyRef = useRef<string>(`match-${Date.now()}`);
   const recordedMatchKeyRef = useRef<string | null>(null);
@@ -143,6 +149,10 @@ export default function App() {
   useEffect(() => {
     authTokenRef.current = authToken;
   }, [authToken]);
+
+  useEffect(() => {
+    localSettingsRef.current = localSettings;
+  }, [localSettings]);
 
   useEffect(() => {
     activeRoomIdRef.current = roomState?.roomId ?? null;
@@ -163,6 +173,17 @@ export default function App() {
 
   const activeSettings = !isSolo && roomState ? roomState.settings : localSettings;
   const effectivePlayerName = accountUser ? accountUser.username : playerName.trim();
+
+  // Pre-warm WebAudio on the first interaction so the first answer has zero audio lag
+  useEffect(() => {
+    const handleWarmup = () => soundFX.warmup();
+    window.addEventListener('pointerdown', handleWarmup, { once: true, passive: true });
+    window.addEventListener('keydown', handleWarmup, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', handleWarmup);
+      window.removeEventListener('keydown', handleWarmup);
+    };
+  }, []);
 
   const beginLocalMatchState = useCallback(
     (
@@ -192,19 +213,94 @@ export default function App() {
       setStreak(0);
       setQuestionNumber(1);
       setReviewItems([]);
-      setInputAnswer('');
       setLastResult(null);
       setQuestion(generateQuestion(settingsToUse, topicWeights));
       questionStartedAtRef.current = Date.now();
-      lastSoundSecRef.current = -1;
       endsAtRef.current = targetEndsAt;
       setEndsAt(targetEndsAt);
-      setTimeLeft(Math.max(0, Math.ceil((targetEndsAt - Date.now()) / 1000)));
+      setFocusSignal((s) => s + 1);
       setScreen('playing');
-      window.setTimeout(() => inputRef.current?.focus(), 60);
     },
     []
   );
+
+  // Restore permanent account session on mount and keep synced across tabs / tab switches
+  useEffect(() => {
+    let cancelled = false;
+
+    const restoreSession = async () => {
+      const currentToken = authTokenRef.current;
+      try {
+        const res = await fetch('/api/account/me', {
+          method: 'GET',
+          credentials: 'include',
+          cache: 'no-store',
+          headers: currentToken ? { Authorization: `Bearer ${currentToken}` } : undefined,
+        });
+        if (cancelled) return;
+        if (res.status === 401) {
+          authTokenRef.current = null;
+          setAuthToken(null);
+          setAccountUser(null);
+          setCookieBlockedHint(false);
+          return;
+        }
+        if (!res.ok) return;
+        const data = await res.json().catch(() => null);
+        if (!cancelled && data?.user) {
+          setAccountUser(data.user as AccountUser);
+          if (typeof data.cookieActive === 'boolean') {
+            setCookieBlockedHint(!data.cookieActive && Boolean(authTokenRef.current));
+          }
+        }
+      } catch {
+        // Non-blocking network fallback
+      } finally {
+        if (!cancelled) {
+          setAuthRestoring(false);
+        }
+      }
+    };
+
+    restoreSession();
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        restoreSession();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    let channel: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      channel = new BroadcastChannel('blitzmath_auth_sync');
+      authChannelRef.current = channel;
+      channel.onmessage = (event) => {
+        if (cancelled || !event?.data) return;
+        if (event.data.type === 'auth:login') {
+          if (event.data.user) {
+            setAccountUser(event.data.user as AccountUser);
+            setAuthRestoring(false);
+          }
+          restoreSession();
+        } else if (event.data.type === 'auth:logout') {
+          authTokenRef.current = null;
+          setAuthToken(null);
+          setAccountUser(null);
+          setCookieBlockedHint(false);
+        }
+      };
+    }
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (channel) {
+        channel.close();
+        authChannelRef.current = null;
+      }
+    };
+  }, []);
 
   // Socket listeners & auto-rejoin on reconnect
   useEffect(() => {
@@ -230,11 +326,26 @@ export default function App() {
     };
 
     const handleRoomState = (nextRoom: RoomState) => {
+      lastRoomStateAtRef.current = Date.now();
       setRoomError(null);
       setIsSolo(false);
       isSoloRef.current = false;
       setRoomState(nextRoom);
-      setLocalSettings(nextRoom.settings);
+
+      const prevSettings = localSettingsRef.current;
+      const nextSettings = nextRoom.settings;
+      if (
+        prevSettings.level !== nextSettings.level ||
+        prevSettings.preset !== nextSettings.preset ||
+        prevSettings.durationSec !== nextSettings.durationSec ||
+        prevSettings.allowNegatives !== nextSettings.allowNegatives ||
+        prevSettings.minNumber !== nextSettings.minNumber ||
+        prevSettings.maxNumber !== nextSettings.maxNumber ||
+        prevSettings.operations.join(',') !== nextSettings.operations.join(',')
+      ) {
+        setLocalSettings(nextSettings);
+      }
+
       activeRoomIdRef.current = nextRoom.roomId;
       currentRoundIdRef.current = nextRoom.roundId;
 
@@ -273,7 +384,6 @@ export default function App() {
         }
         endsAtRef.current = null;
         setEndsAt(null);
-        setTimeLeft(0);
         setScreen('gameover');
         if (prevStatus === 'playing') {
           soundFX.playVictory();
@@ -302,58 +412,41 @@ export default function App() {
     };
   }, [beginLocalMatchState, clientId]);
 
-  // Countdown timer synced to relative server remainingMs
-  useEffect(() => {
-    if (screen !== 'playing' || !endsAt) return;
-
-    const updateTick = () => {
-      const remainingMs = Math.max(0, endsAt - Date.now());
-      const sec = Math.ceil(remainingMs / 1000);
-      setTimeLeft(sec);
-
-      if (sec > 0 && sec <= 5 && sec !== lastSoundSecRef.current) {
-        lastSoundSecRef.current = sec;
-        soundFX.playTick(sec <= 2);
-      }
-
-      if (remainingMs <= 0) {
-        if (isSolo) {
-          soundFX.playVictory();
-          setScreen('gameover');
-        } else if (activeRoomIdRef.current) {
-          const roundId = currentRoundIdRef.current;
-          if (finishRequestedRoundRef.current !== roundId) {
-            finishRequestedRoundRef.current = roundId;
-            socketRef.current?.emit('room:finish', {
-              roomId: activeRoomIdRef.current,
-              clientId,
-              roundId,
-            });
-            if (finishFallbackTimerRef.current === null) {
-              finishFallbackTimerRef.current = window.setTimeout(() => {
-                finishFallbackTimerRef.current = null;
-                if (prevStatusRef.current === 'playing' && currentRoundIdRef.current === roundId) {
-                  prevStatusRef.current = 'gameover';
-                  soundFX.playVictory();
-                  setScreen('gameover');
-                }
-              }, 900);
+  const handleTimerExpire = useCallback(() => {
+    if (isSoloRef.current) {
+      soundFX.playVictory();
+      setScreen('gameover');
+      return;
+    }
+    if (activeRoomIdRef.current) {
+      const roundId = currentRoundIdRef.current;
+      if (finishRequestedRoundRef.current !== roundId) {
+        finishRequestedRoundRef.current = roundId;
+        socketRef.current?.emit('room:finish', {
+          roomId: activeRoomIdRef.current,
+          clientId,
+          roundId,
+        });
+        if (finishFallbackTimerRef.current === null) {
+          finishFallbackTimerRef.current = window.setTimeout(() => {
+            finishFallbackTimerRef.current = null;
+            if (prevStatusRef.current === 'playing' && currentRoundIdRef.current === roundId) {
+              prevStatusRef.current = 'gameover';
+              soundFX.playVictory();
+              setScreen('gameover');
             }
-          }
+          }, 900);
         }
       }
-    };
+    }
+  }, [clientId]);
 
-    updateTick();
-    const intervalId = window.setInterval(updateTick, 150);
-    return () => window.clearInterval(intervalId);
-  }, [screen, endsAt, isSolo, clientId]);
-
-  // Periodic room reconciliation during active multiplayer rounds
+  // Periodic room reconciliation during active multiplayer rounds (skip when fresh updates arrived)
   useEffect(() => {
     if (screen !== 'playing' || isSolo || !roomState?.roomId) return;
     const roomId = roomState.roomId;
     const syncId = window.setInterval(() => {
+      if (Date.now() - lastRoomStateAtRef.current < 1800) return;
       if (socketRef.current?.connected) {
         socketRef.current.emit('room:sync', { roomId, clientId });
       }
@@ -361,10 +454,10 @@ export default function App() {
     return () => window.clearInterval(syncId);
   }, [screen, isSolo, roomState?.roomId, clientId]);
 
-  // Persist completed round stats when signed in
+  // Persist completed round stats when logged in
   useEffect(() => {
     if (screen !== 'gameover') return;
-    if (!authToken || !accountUser) return;
+    if (!accountUser) return;
     if (reviewItems.length === 0) return;
 
     const currentMatchKey = matchKeyRef.current;
@@ -379,9 +472,11 @@ export default function App() {
 
     fetch('/api/account/record-match', {
       method: 'POST',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${authToken}`,
+        'X-Requested-With': 'XMLHttpRequest',
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
       },
       body: JSON.stringify({
         matchKey: currentMatchKey,
@@ -399,6 +494,7 @@ export default function App() {
     })
       .then(async (res) => {
         if (res.status === 401) {
+          authTokenRef.current = null;
           setAuthToken(null);
           setAccountUser(null);
           return;
@@ -452,10 +548,33 @@ export default function App() {
   };
 
   const handleAuthSuccess = (token: string, user: AccountUser) => {
+    authTokenRef.current = token;
     setAuthToken(token);
     setAccountUser(user);
+    setAuthRestoring(false);
+    setCookieBlockedHint(false);
     setAuthModalOpen(false);
     setRoomError(null);
+    authChannelRef.current?.postMessage({ type: 'auth:login', user });
+    const socket = socketRef.current;
+    if (socket) {
+      socket.disconnect().connect();
+    }
+    window.setTimeout(() => {
+      fetch('/api/account/me', {
+        method: 'GET',
+        credentials: 'include',
+        cache: 'no-store',
+      })
+        .then((res) => {
+          if (authTokenRef.current === token && res.status === 401) {
+            setCookieBlockedHint(true);
+          } else if (res.ok) {
+            setCookieBlockedHint(false);
+          }
+        })
+        .catch(() => {});
+    }, 120);
   };
 
   const handleSignOut = () => {
@@ -469,6 +588,8 @@ export default function App() {
       window.clearTimeout(finishFallbackTimerRef.current);
       finishFallbackTimerRef.current = null;
     }
+    const tokenForLogout = authTokenRef.current;
+    authTokenRef.current = null;
     activeRoomIdRef.current = null;
     prevStatusRef.current = null;
     prevRoundIdRef.current = null;
@@ -478,15 +599,32 @@ export default function App() {
     isSoloRef.current = false;
     setAuthToken(null);
     setAccountUser(null);
+    setCookieBlockedHint(false);
     setIsPersonalPractice(false);
     setRoomError(null);
+    authChannelRef.current?.postMessage({ type: 'auth:logout' });
     if (screen !== 'lobby') {
       setScreen('lobby');
     }
+    fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+        ...(tokenForLogout ? { Authorization: `Bearer ${tokenForLogout}` } : {}),
+      },
+    })
+      .catch(() => {})
+      .finally(() => {
+        const socket = socketRef.current;
+        if (socket) {
+          socket.disconnect().connect();
+        }
+      });
   };
 
   const handleCreateRoom = () => {
-    if (!accountUser || !authToken) {
+    if (!accountUser) {
       setRoomError('Log in or sign in to create an online room. Guests can practice solo.');
       openAuthModal('login');
       return;
@@ -497,14 +635,14 @@ export default function App() {
     socketRef.current?.emit('room:create', {
       playerName: accountUser.username,
       clientId,
-      authToken,
+      authToken: authToken ?? undefined,
       settings: localSettings,
     });
   };
 
   const handleJoinRoom = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!accountUser || !authToken) {
+    if (!accountUser) {
       setRoomError('Log in or sign in to join an online room. Guests can practice solo.');
       openAuthModal('login');
       return;
@@ -521,7 +659,7 @@ export default function App() {
       roomId: cleanCode,
       playerName: accountUser.username,
       clientId,
-      authToken,
+      authToken: authToken ?? undefined,
     });
   };
 
@@ -577,17 +715,27 @@ export default function App() {
     handleStartPersonalSet(drillSettings, { [op]: 1 });
   };
 
-  const handleSettingsChange = (nextSettings: RoomSettings) => {
-    setLocalSettings(nextSettings);
-    if (!isSolo && roomState) {
-      setRoomState({ ...roomState, settings: nextSettings });
-      socketRef.current?.emit('room:update-settings', {
-        roomId: roomState.roomId,
-        clientId,
-        settings: nextSettings,
-      });
-    }
-  };
+  const handleSettingsChange = useCallback(
+    (nextSettings: RoomSettings) => {
+      setLocalSettings(nextSettings);
+      if (!isSoloRef.current && activeRoomIdRef.current) {
+        const targetRoomId = activeRoomIdRef.current;
+        setRoomState((prev) => (prev ? { ...prev, settings: nextSettings } : prev));
+        if (settingsEmitTimerRef.current !== null) {
+          window.clearTimeout(settingsEmitTimerRef.current);
+        }
+        settingsEmitTimerRef.current = window.setTimeout(() => {
+          settingsEmitTimerRef.current = null;
+          socketRef.current?.emit('room:update-settings', {
+            roomId: targetRoomId,
+            clientId,
+            settings: nextSettings,
+          });
+        }, 80);
+      }
+    },
+    [clientId]
+  );
 
   const handleStartMatch = () => {
     const validName = requireNickname();
@@ -733,7 +881,6 @@ export default function App() {
       setMyScore(nextStats.score);
       setCorrectCount(nextStats.correctCount);
       setStreak(nextStats.streak);
-      setInputAnswer('');
       setLastResult({
         type: 'correct',
         message: `Correct! ${question.shortSummary ?? question.expression} = ${question.answer} (+1 pt)`,
@@ -741,7 +888,6 @@ export default function App() {
       setQuestionNumber((n) => n + 1);
       setQuestion(generateQuestion(activeSettings, personalWeightsRef.current));
       questionStartedAtRef.current = Date.now();
-      inputRef.current?.focus();
       emitScoreUpdate(nextStats);
     } else if (status === 'skipped') {
       const nextStats = {
@@ -751,7 +897,6 @@ export default function App() {
         streak: 0,
       };
       setStreak(0);
-      setInputAnswer('');
       setLastResult({
         type: 'skipped',
         message: `Skipped: ${question.shortSummary ?? question.expression} = ${question.answer}`,
@@ -759,7 +904,6 @@ export default function App() {
       setQuestionNumber((n) => n + 1);
       setQuestion(generateQuestion(activeSettings, personalWeightsRef.current));
       questionStartedAtRef.current = Date.now();
-      inputRef.current?.focus();
       emitScoreUpdate(nextStats);
     } else {
       soundFX.playWrong();
@@ -776,68 +920,71 @@ export default function App() {
         type: 'wrong',
         message: `Wrong (${userVal}) — Answer was ${question.answer} (−1 pt)`,
       });
-      setInputAnswer('');
       setQuestionNumber((n) => n + 1);
       setQuestion(generateQuestion(activeSettings, personalWeightsRef.current));
       questionStartedAtRef.current = Date.now();
-      inputRef.current?.focus();
       emitScoreUpdate(nextStats);
     }
   };
 
-  const handleAnswerInput = (val: string) => {
-    if (!/^-?\d*$/.test(val)) return;
-    setInputAnswer(val);
-  };
+  const recordAnswerRef = useRef(recordAnswerAndAdvance);
+  recordAnswerRef.current = recordAnswerAndAdvance;
+  const currentQuestionAnswerRef = useRef(question.answer);
+  currentQuestionAnswerRef.current = question.answer;
 
-  const handleManualSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = inputAnswer.trim();
-    if (trimmed === '' || trimmed === '-') return;
-    const parsed = Number(trimmed);
-    if (Number.isNaN(parsed)) return;
-
-    if (parsed === question.answer) {
-      recordAnswerAndAdvance('correct', parsed);
+  const handleSubmitNumeric = useCallback((parsed: number) => {
+    if (parsed === currentQuestionAnswerRef.current) {
+      recordAnswerRef.current('correct', parsed);
     } else {
-      recordAnswerAndAdvance('wrong', parsed);
+      recordAnswerRef.current('wrong', parsed);
     }
-  };
+  }, []);
 
-  const handlePracticeMissedTopics = (missedOps: MathOperation[]) => {
-    const updated: RoomSettings = {
-      ...activeSettings,
-      preset: 'custom',
-      operations: missedOps,
-    };
-    handleSettingsChange(updated);
-    if (isSolo) {
-      const targetEnd = Date.now() + updated.durationSec * 1000;
-      beginLocalMatchState(updated, targetEnd);
-    } else if (roomState) {
-      socketRef.current?.emit('room:return-lobby', {
-        roomId: roomState.roomId,
-        clientId,
-      });
-    }
-  };
+  const handleSkipQuestion = useCallback(() => {
+    recordAnswerRef.current('skipped', null);
+  }, []);
 
-  const currentTopicMeta = OPERATION_CATALOG.find((t) => t.id === question.operation);
+  const handlePracticeMissedTopics = useCallback(
+    (missedOps: MathOperation[]) => {
+      const updated: RoomSettings = {
+        ...activeSettings,
+        preset: 'custom',
+        operations: missedOps,
+      };
+      handleSettingsChange(updated);
+      if (isSolo) {
+        const targetEnd = Date.now() + updated.durationSec * 1000;
+        beginLocalMatchState(updated, targetEnd);
+      } else if (roomState) {
+        socketRef.current?.emit('room:return-lobby', {
+          roomId: roomState.roomId,
+          clientId,
+        });
+      }
+    },
+    [activeSettings, handleSettingsChange, isSolo, roomState, beginLocalMatchState, clientId]
+  );
+
+  const currentTopicMeta = useMemo(
+    () => OPERATION_CATALOG.find((t) => t.id === question.operation),
+    [question.operation]
+  );
   const mySocketId = socketRef.current?.id;
   const isCurrentPlayer = (p: { clientId?: string; id: string }) =>
     (p.clientId && p.clientId === clientId) || p.id === mySocketId;
 
-  const sortedRoomPlayers = roomState
-    ? [...roomState.players].sort((a, b) => {
-        if (b.score !== a.score) return b.score - a.score;
-        return b.correctCount - a.correctCount;
-      })
-    : [];
+  const sortedRoomPlayers = useMemo(() => {
+    if (!roomState) return [];
+    return [...roomState.players].sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return b.correctCount - a.correctCount;
+    });
+  }, [roomState]);
 
   return (
     <div className="min-h-screen bg-[#0B1120] text-slate-100">
       {/* Top 3-Zone Bar */}
-      <header className="w-full border-b border-white/10 bg-[#0B1120]/95 backdrop-blur-sm">
+      <header className="w-full border-b border-white/10 bg-[#0B1120]">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-6 py-4">
           <button
             type="button"
@@ -981,7 +1128,11 @@ export default function App() {
                 </p>
               </div>
 
-              {accountUser ? (
+              {authRestoring && !accountUser ? (
+                <div className="rounded-xl border border-white/10 bg-[#0B1120] p-4 text-xs text-slate-400">
+                  Checking saved account…
+                </div>
+              ) : accountUser ? (
                 <div className="rounded-xl border border-amber-400/35 bg-[#0B1120] p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
@@ -1012,6 +1163,21 @@ export default function App() {
                     </span>{' '}
                     matches played
                   </div>
+
+                  {cookieBlockedHint && (
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-[11px] text-amber-200">
+                      <span>Preview frame blocked cookies for reloads.</span>
+                      <a
+                        href={typeof window !== 'undefined' ? window.location.href : '/'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-bold text-amber-300 hover:text-white whitespace-nowrap shrink-0"
+                      >
+                        <span>Open Full Tab</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-2 gap-2 pt-1">
                     <button
@@ -1334,9 +1500,12 @@ export default function App() {
             </div>
 
             <div className="font-mono text-sm font-extrabold tabular-nums">
-              <span className={timeLeft <= 10 ? 'text-rose-400' : 'text-amber-400'}>
-                {timeLeft}s remaining
-              </span>
+              <MatchCountdown
+                endsAt={endsAt}
+                suffix="s remaining"
+                playTicks
+                onExpire={handleTimerExpire}
+              />
             </div>
           </div>
 
@@ -1385,12 +1554,13 @@ export default function App() {
                 <div className="text-base font-extrabold text-white truncate">
                   {effectivePlayerName || 'Guest'}
                 </div>
-                <div
-                  className={`font-mono text-xl font-extrabold tabular-nums ${
-                    timeLeft <= 10 ? 'text-rose-400' : 'text-white'
-                  }`}
-                >
-                  {timeLeft}s
+                <div className="font-mono text-xl font-extrabold tabular-nums">
+                  <MatchCountdown
+                    endsAt={endsAt}
+                    suffix="s"
+                    normalClassName="text-white"
+                    urgentClassName="text-rose-400"
+                  />
                 </div>
               </div>
               <div className="mt-3 grid grid-cols-4 gap-4 text-center">
@@ -1423,75 +1593,14 @@ export default function App() {
           )}
 
           {/* Question Arena Card */}
-          <section className="rounded-2xl border border-white/10 bg-[#131C2E] p-6 sm:p-10 text-center">
-            <div className="text-xs font-bold tracking-wider uppercase text-amber-400">
-              {currentTopicMeta?.label ?? 'Arithmetic'}
-            </div>
-
-            {question.promptType === 'word' ? (
-              <p className="mx-auto mt-4 max-w-2xl text-lg font-semibold leading-relaxed text-slate-100 sm:text-xl">
-                {question.expression}
-              </p>
-            ) : (
-              <div className="mt-4 font-mono text-4xl font-extrabold tracking-tight text-white sm:text-6xl tabular-nums">
-                {question.expression}
-              </div>
-            )}
-
-            <form
-              onSubmit={handleManualSubmit}
-              className="mx-auto mt-8 flex max-w-md flex-col gap-3 sm:flex-row"
-            >
-              <input
-                ref={inputRef}
-                type="text"
-                inputMode="numeric"
-                value={inputAnswer}
-                onChange={(e) => handleAnswerInput(e.target.value)}
-                placeholder="Final answer"
-                aria-label="Enter final answer"
-                className="flex-1 rounded-xl border-2 border-white/20 bg-[#0B1120] px-4 py-3.5 text-center font-mono text-3xl font-extrabold text-white placeholder-slate-600 focus:border-amber-400 focus:outline-none"
-              />
-              <button
-                type="submit"
-                className="rounded-xl bg-amber-400 px-6 py-3.5 text-sm font-extrabold text-slate-950 hover:bg-amber-300 transition-colors whitespace-nowrap shrink-0"
-              >
-                Check
-              </button>
-              <button
-                type="button"
-                onClick={() => recordAnswerAndAdvance('skipped', null)}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-[#0B1120] px-4 py-3.5 text-sm font-bold text-slate-300 hover:bg-white/10 hover:text-white transition-colors whitespace-nowrap shrink-0"
-              >
-                <SkipForward className="h-4 w-4" />
-                <span>Skip</span>
-              </button>
-            </form>
-
-            {question.unit && (
-              <p className="mt-3 text-xs font-medium text-slate-400">
-                Enter number in <span className="font-semibold text-slate-200">{question.unit}</span>
-              </p>
-            )}
-
-            <p className="mt-2 text-xs text-slate-500">
-              Press Check or Enter to lock in your final answer (+1 pt right, −1 pt wrong).
-            </p>
-
-            {lastResult && (
-              <p
-                className={`mt-3 text-xs font-semibold ${
-                  lastResult.type === 'correct'
-                    ? 'text-emerald-400'
-                    : lastResult.type === 'wrong'
-                      ? 'text-rose-400'
-                      : 'text-amber-300'
-                }`}
-              >
-                {lastResult.message}
-              </p>
-            )}
-          </section>
+          <QuestionArena
+            question={question}
+            topicLabel={currentTopicMeta?.label ?? 'Arithmetic'}
+            lastResult={lastResult}
+            focusSignal={focusSignal}
+            onSubmitAnswer={handleSubmitNumeric}
+            onSkip={handleSkipQuestion}
+          />
         </main>
       )}
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -32,7 +32,7 @@ interface StatsAndPracticeViewProps {
   onSignOut: () => void;
 }
 
-export function StatsAndPracticeView({
+export const StatsAndPracticeView = memo(function StatsAndPracticeView({
   user,
   currentLevel,
   currentDurationSec,
@@ -412,4 +412,4 @@ export function StatsAndPracticeView({
       </section>
     </main>
   );
-}
+});

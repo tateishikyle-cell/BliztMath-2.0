@@ -315,7 +315,12 @@ function generateChoices(correct: number, allowNegatives: boolean, level: number
     fallback += level >= 6 ? 10 : 1;
   }
 
-  return Array.from(choices).sort(() => Math.random() - 0.5);
+  const arr = Array.from(choices);
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
 }
 
 function pickWeightedOperation(
