@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, KeyRound, Lock, User, X } from 'lucide-react';
 import { AccountUser } from '../types/game';
+import { adoptServerDeviceId, getOrCreateDeviceId } from '../utils/deviceId';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -9,6 +10,7 @@ interface AuthModalProps {
   adminSetupRequired?: boolean;
   envCodeConfigured?: boolean;
   onClose: () => void;
+  onDeviceBanned?: (payload: { message: string; reason?: string | null; deviceId?: string }) => void;
   onSuccess: (
     token: string,
     user: AccountUser,
@@ -24,6 +26,7 @@ export function AuthModal({
   adminSetupRequired = false,
   envCodeConfigured = false,
   onClose,
+  onDeviceBanned,
   onSuccess,
 }: AuthModalProps) {
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
@@ -105,6 +108,7 @@ export function AuthModal({
         await document.requestStorageAccess().catch(() => {});
       }
       const trimmedAdminCode = adminCode.trim();
+      const deviceId = getOrCreateDeviceId();
       const endpoint = mode === 'register' ? '/api/auth/register' : '/api/auth/login';
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -112,6 +116,7 @@ export function AuthModal({
         headers: {
           'Content-Type': 'application/json',
           'X-Requested-With': 'XMLHttpRequest',
+          'X-Device-Id': deviceId,
         },
         body: JSON.stringify({
           username: cleanUser,
@@ -128,8 +133,19 @@ export function AuthModal({
           data = {};
         }
       }
+      if (typeof data?.deviceId === 'string') {
+        adoptServerDeviceId(data.deviceId);
+      }
       if (!res.ok) {
         const serverMsg = typeof data?.message === 'string' ? data.message : '';
+        if (res.status === 403 && data?.deviceBanned === true) {
+          onDeviceBanned?.({
+            message: serverMsg || 'This device has been banned by an admin.',
+            reason: typeof data.reason === 'string' ? data.reason : null,
+            deviceId: typeof data.deviceId === 'string' ? data.deviceId : deviceId,
+          });
+          return;
+        }
         if (serverMsg === 'Invalid admin passcode.') {
           let latestEnvConfigured = liveEnvConfigured;
           const statusRes = await fetch('/api/admin/status', {

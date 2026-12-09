@@ -1,6 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Ban,
   LogOut,
+  MonitorCheck,
+  MonitorOff,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -8,10 +11,19 @@ import {
   ShieldCheck,
   ShieldOff,
   Trash2,
+  UserCheck,
   UserCog,
   Users,
+  UserX,
 } from 'lucide-react';
-import { AccountUser, MatchSummary, MathOperation, TopicStats } from '../types/game';
+import {
+  AccountUser,
+  BannedDeviceRecord,
+  MatchSummary,
+  MathOperation,
+  TopicStats,
+} from '../types/game';
+import { getOrCreateDeviceId } from '../utils/deviceId';
 import { OPERATION_CATALOG } from '../utils/mathGenerator';
 
 interface AdminAccountsManagerProps {
@@ -49,7 +61,9 @@ export function AdminAccountsManager({
   authToken,
   onCurrentUserUpdated,
 }: AdminAccountsManagerProps) {
+  const [myDeviceId] = useState<string>(() => getOrCreateDeviceId());
   const [accounts, setAccounts] = useState<AccountUser[]>([]);
+  const [bannedDevices, setBannedDevices] = useState<BannedDeviceRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -64,6 +78,9 @@ export function AdminAccountsManager({
   const [newIsAdmin, setNewIsAdmin] = useState(false);
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [banReasonDraft, setBanReasonDraft] = useState('');
+  const [manualDeviceId, setManualDeviceId] = useState('');
+  const [manualDeviceReason, setManualDeviceReason] = useState('');
 
   // Selected user editor drafts
   const [usernameDraft, setUsernameDraft] = useState('');
@@ -83,10 +100,19 @@ export function AdminAccountsManager({
   const [topicDrafts, setTopicDrafts] = useState<TopicDraftMap>(() => buildTopicDraftMap({}));
   const [matchDrafts, setMatchDrafts] = useState<MatchSummary[]>([]);
 
+  const bannedDeviceMap = useMemo(() => {
+    const map = new Map<string, BannedDeviceRecord>();
+    for (const rec of bannedDevices) {
+      map.set(rec.deviceId, rec);
+    }
+    return map;
+  }, [bannedDevices]);
+
   const loadDraftsForUser = useCallback((target: AccountUser) => {
     setUsernameDraft(target.username);
     setPasswordDraft('');
     setIsAdminDraft(Boolean(target.isAdmin));
+    setBanReasonDraft(target.banReason || '');
     setStatsDraft({
       totalCorrect: String(target.stats.totalCorrect),
       totalWrong: String(target.stats.totalWrong),
@@ -109,7 +135,10 @@ export function AdminAccountsManager({
         method: 'GET',
         credentials: 'include',
         cache: 'no-store',
-        headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+        headers: {
+          'X-Device-Id': myDeviceId,
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
@@ -118,6 +147,9 @@ export function AdminAccountsManager({
       }
       const list = Array.isArray(data?.users) ? (data.users as AccountUser[]) : [];
       setAccounts(list);
+      if (Array.isArray(data?.bannedDevices)) {
+        setBannedDevices(data.bannedDevices as BannedDeviceRecord[]);
+      }
       if (selectedId) {
         const refreshed = list.find((u) => u.id === selectedId);
         if (refreshed) {
@@ -131,7 +163,7 @@ export function AdminAccountsManager({
     } finally {
       setLoading(false);
     }
-  }, [authToken, loadDraftsForUser, selectedId]);
+  }, [authToken, loadDraftsForUser, myDeviceId, selectedId]);
 
   useEffect(() => {
     fetchAccounts();
@@ -162,6 +194,7 @@ export function AdminAccountsManager({
         headers: {
           'Content-Type': 'application/json',
           'X-Requested-With': 'XMLHttpRequest',
+          'X-Device-Id': myDeviceId,
           ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         },
         body: JSON.stringify({
@@ -177,6 +210,9 @@ export function AdminAccountsManager({
       }
       if (Array.isArray(data?.users)) {
         setAccounts(data.users as AccountUser[]);
+      }
+      if (Array.isArray(data?.bannedDevices)) {
+        setBannedDevices(data.bannedDevices as BannedDeviceRecord[]);
       }
       if (data?.user) {
         const created = data.user as AccountUser;
@@ -240,6 +276,7 @@ export function AdminAccountsManager({
         headers: {
           'Content-Type': 'application/json',
           'X-Requested-With': 'XMLHttpRequest',
+          'X-Device-Id': myDeviceId,
           ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         },
         body: JSON.stringify(payload),
@@ -251,6 +288,9 @@ export function AdminAccountsManager({
       }
       if (Array.isArray(data?.users)) {
         setAccounts(data.users as AccountUser[]);
+      }
+      if (Array.isArray(data?.bannedDevices)) {
+        setBannedDevices(data.bannedDevices as BannedDeviceRecord[]);
       }
       if (data?.user) {
         const updated = data.user as AccountUser;
@@ -281,6 +321,7 @@ export function AdminAccountsManager({
         headers: {
           'Content-Type': 'application/json',
           'X-Requested-With': 'XMLHttpRequest',
+          'X-Device-Id': myDeviceId,
           ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         },
         body: JSON.stringify({ resetAll: true }),
@@ -292,6 +333,9 @@ export function AdminAccountsManager({
       }
       if (Array.isArray(data?.users)) {
         setAccounts(data.users as AccountUser[]);
+      }
+      if (Array.isArray(data?.bannedDevices)) {
+        setBannedDevices(data.bannedDevices as BannedDeviceRecord[]);
       }
       if (data?.user) {
         const updated = data.user as AccountUser;
@@ -318,6 +362,7 @@ export function AdminAccountsManager({
         headers: {
           'Content-Type': 'application/json',
           'X-Requested-With': 'XMLHttpRequest',
+          'X-Device-Id': myDeviceId,
           ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         },
       });
@@ -340,6 +385,114 @@ export function AdminAccountsManager({
     }
   };
 
+  const handleToggleAccountBan = async (
+    target: AccountUser,
+    shouldBan: boolean,
+    reason?: string
+  ) => {
+    setBusy(true);
+    setStatusMsg(null);
+    try {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(target.id)}/ban-account`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          'X-Device-Id': myDeviceId,
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
+        body: JSON.stringify({
+          banned: shouldBan,
+          reason: reason?.trim() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setStatusMsg({ type: 'error', text: data?.message || 'Unable to update account ban.' });
+        return;
+      }
+      if (Array.isArray(data?.users)) {
+        setAccounts(data.users as AccountUser[]);
+      }
+      if (Array.isArray(data?.bannedDevices)) {
+        setBannedDevices(data.bannedDevices as BannedDeviceRecord[]);
+      }
+      if (data?.user && selectedId === target.id) {
+        loadDraftsForUser(data.user as AccountUser);
+      }
+      setStatusMsg({
+        type: 'success',
+        text: shouldBan
+          ? `Account ${target.username} banned (their device remains unbanned unless banned separately).`
+          : `Account ${target.username} unbanned.`,
+      });
+    } catch {
+      setStatusMsg({ type: 'error', text: 'Network error updating account ban.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleDeviceBan = async (
+    deviceId: string,
+    shouldBan: boolean,
+    lastUsername?: string,
+    reason?: string
+  ) => {
+    const cleanId = deviceId.trim();
+    if (!cleanId) return;
+    setBusy(true);
+    setStatusMsg(null);
+    try {
+      const res = await fetch('/api/admin/bans/device', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          'X-Device-Id': myDeviceId,
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
+        body: JSON.stringify({
+          deviceId: cleanId,
+          banned: shouldBan,
+          lastUsername: lastUsername?.trim() || undefined,
+          reason: reason?.trim() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setStatusMsg({ type: 'error', text: data?.message || 'Unable to update device ban.' });
+        return;
+      }
+      if (Array.isArray(data?.bannedDevices)) {
+        setBannedDevices(data.bannedDevices as BannedDeviceRecord[]);
+      }
+      if (Array.isArray(data?.users)) {
+        setAccounts(data.users as AccountUser[]);
+      }
+      setStatusMsg({
+        type: 'success',
+        text: shouldBan
+          ? `Device ${cleanId} banned (user account remains unbanned unless banned separately).`
+          : `Device ${cleanId} unbanned.`,
+      });
+    } catch {
+      setStatusMsg({ type: 'error', text: 'Network error updating device ban.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleManualDeviceBan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manualDeviceId.trim()) return;
+    await handleToggleDeviceBan(manualDeviceId.trim(), true, undefined, manualDeviceReason);
+    setManualDeviceId('');
+    setManualDeviceReason('');
+  };
+
   const handleDeleteAccount = async (target: AccountUser) => {
     setBusy(true);
     setStatusMsg(null);
@@ -349,6 +502,7 @@ export function AdminAccountsManager({
         credentials: 'include',
         headers: {
           'X-Requested-With': 'XMLHttpRequest',
+          'X-Device-Id': myDeviceId,
           ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         },
       });
@@ -523,6 +677,88 @@ export function AdminAccountsManager({
         />
       </div>
 
+      {/* Separate Banned Devices Registry */}
+      <div className="rounded-xl border border-white/10 bg-[#0B1120] p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-rose-300">
+              <MonitorOff className="h-3.5 w-3.5" />
+              <span>Banned Devices ({bannedDevices.length})</span>
+            </div>
+            <p className="mt-0.5 text-[11px] text-slate-400">
+              Device bans and account bans are completely separate: banning a device locks that browser/device even as a guest, without banning the account. Banning an account blocks only that account.
+            </p>
+          </div>
+          <span className="font-mono text-[11px] text-slate-400">
+            This Device: {myDeviceId.slice(0, 12)}…
+          </span>
+        </div>
+
+        <form onSubmit={handleManualDeviceBan} className="grid grid-cols-1 gap-2 sm:grid-cols-12 items-center">
+          <input
+            type="text"
+            maxLength={80}
+            value={manualDeviceId}
+            onChange={(e) => setManualDeviceId(e.target.value)}
+            placeholder="Paste device ID to ban (8–80 chars)"
+            className="sm:col-span-5 rounded-lg border border-white/15 bg-[#131C2E] px-3 py-2 font-mono text-xs font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+          />
+          <input
+            type="text"
+            maxLength={160}
+            value={manualDeviceReason}
+            onChange={(e) => setManualDeviceReason(e.target.value)}
+            placeholder="Optional reason"
+            className="sm:col-span-4 rounded-lg border border-white/15 bg-[#131C2E] px-3 py-2 text-xs font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+          />
+          <button
+            type="submit"
+            disabled={busy || !manualDeviceId.trim()}
+            className="sm:col-span-3 inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/25 disabled:opacity-50"
+          >
+            <Ban className="h-3.5 w-3.5" />
+            <span>Ban Device ID</span>
+          </button>
+        </form>
+
+        {bannedDevices.length > 0 ? (
+          <div className="divide-y divide-white/10 rounded-lg border border-white/10 bg-[#131C2E]">
+            {bannedDevices.map((rec) => (
+              <div
+                key={rec.deviceId}
+                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs"
+              >
+                <div className="min-w-0">
+                  <div className="font-mono font-bold text-white truncate">
+                    {rec.deviceId}
+                    {rec.lastUsername && (
+                      <span className="ml-2 font-sans text-slate-300">
+                        · last user: {rec.lastUsername}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-slate-400">
+                    {rec.reason ? `${rec.reason} · ` : ''}
+                    Banned {new Date(rec.bannedAt).toLocaleString()}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleToggleDeviceBan(rec.deviceId, false)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-60 whitespace-nowrap shrink-0"
+                >
+                  <MonitorCheck className="h-3.5 w-3.5" />
+                  <span>Unban Device</span>
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="text-[11px] text-slate-500">No banned devices right now.</div>
+        )}
+      </div>
+
       {loading && accounts.length === 0 ? (
         <div className="rounded-xl border border-white/10 bg-[#0B1120] p-4 text-xs text-slate-400">
           Loading accounts…
@@ -536,25 +772,41 @@ export function AdminAccountsManager({
           {filteredAccounts.map((acc) => {
             const isSelected = selectedId === acc.id;
             const isSelf = acc.id === currentUser.id;
+            const lastDev = acc.lastDeviceId;
+            const isLastDevBanned = Boolean(lastDev && bannedDeviceMap.has(lastDev));
+            const isLastDevMine = Boolean(lastDev && lastDev === myDeviceId);
             return (
               <div key={acc.id} className="p-3.5 sm:px-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-bold text-sm text-white truncate">{acc.username}</span>
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <span className="font-bold text-white truncate">{acc.username}</span>
                       {isSelf && (
-                        <span className="text-[11px] font-semibold text-sky-400">(You)</span>
+                        <span className="text-xs font-semibold text-sky-400">(You)</span>
                       )}
                       {acc.isAdmin && (
-                        <span className="inline-flex items-center gap-1 rounded bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
-                          <ShieldCheck className="h-3 w-3" />
-                          Admin
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-300">
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          <span>Admin</span>
+                        </span>
+                      )}
+                      {acc.banned && (
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-400">
+                          <UserX className="h-3.5 w-3.5" />
+                          <span>Account Banned</span>
+                        </span>
+                      )}
+                      {isLastDevBanned && (
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-orange-300">
+                          <MonitorOff className="h-3.5 w-3.5" />
+                          <span>Device Banned</span>
                         </span>
                       )}
                     </div>
                     <div className="mt-0.5 font-mono text-xs text-slate-400 tabular-nums">
                       {acc.stats.totalCorrect} right · {acc.stats.totalWrong} wrong ·{' '}
                       {acc.stats.matchesPlayed} matches · best {acc.stats.bestScore} pts
+                      {lastDev ? ` · device ${lastDev.slice(0, 10)}…` : ''}
                     </div>
                   </div>
 
@@ -574,6 +826,46 @@ export function AdminAccountsManager({
 
                     {!isSelf && (
                       <>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleToggleAccountBan(acc, !acc.banned)}
+                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors disabled:opacity-60 whitespace-nowrap ${
+                            acc.banned
+                              ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                              : 'border border-rose-500/40 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25'
+                          }`}
+                        >
+                          {acc.banned ? (
+                            <UserCheck className="h-3.5 w-3.5" />
+                          ) : (
+                            <UserX className="h-3.5 w-3.5" />
+                          )}
+                          <span>{acc.banned ? 'Unban Account' : 'Ban Account'}</span>
+                        </button>
+
+                        {lastDev && !isLastDevMine && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              handleToggleDeviceBan(lastDev, !isLastDevBanned, acc.username)
+                            }
+                            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors disabled:opacity-60 whitespace-nowrap ${
+                              isLastDevBanned
+                                ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                                : 'border border-orange-500/40 bg-orange-500/15 text-orange-300 hover:bg-orange-500/25'
+                            }`}
+                          >
+                            {isLastDevBanned ? (
+                              <MonitorCheck className="h-3.5 w-3.5" />
+                            ) : (
+                              <MonitorOff className="h-3.5 w-3.5" />
+                            )}
+                            <span>{isLastDevBanned ? 'Unban Device' : 'Ban Device'}</span>
+                          </button>
+                        )}
+
                         <button
                           type="button"
                           disabled={busy}
@@ -677,6 +969,140 @@ export function AdminAccountsManager({
                             </>
                           )}
                         </button>
+                      </div>
+                    </div>
+
+                    {/* Separate Account Ban & Known Devices Panel */}
+                    <div className="rounded-xl border border-white/10 bg-[#131C2E] p-3.5 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-200">
+                          Account Ban &amp; Known Devices (Independent Controls)
+                        </span>
+                        <input
+                          type="text"
+                          maxLength={160}
+                          value={banReasonDraft}
+                          onChange={(e) => setBanReasonDraft(e.target.value)}
+                          placeholder="Optional ban reason..."
+                          className="w-full sm:w-64 rounded-lg border border-white/15 bg-[#0B1120] px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-xs">
+                        <div>
+                          <span className="font-semibold text-white">Account Status: </span>
+                          <span className={acc.banned ? 'font-bold text-rose-400' : 'font-bold text-emerald-400'}>
+                            {acc.banned ? 'Banned' : 'Active'}
+                          </span>
+                          {acc.banned && acc.banReason && (
+                            <span className="ml-2 text-slate-400">({acc.banReason})</span>
+                          )}
+                        </div>
+                        {!isSelf ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleToggleAccountBan(acc, !acc.banned, banReasonDraft)}
+                            className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors disabled:opacity-60 ${
+                              acc.banned
+                                ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+                                : 'border border-rose-500/40 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25'
+                            }`}
+                          >
+                            {acc.banned ? (
+                              <UserCheck className="h-3.5 w-3.5" />
+                            ) : (
+                              <UserX className="h-3.5 w-3.5" />
+                            )}
+                            <span>{acc.banned ? 'Unban Account' : 'Ban Account Only'}</span>
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">
+                            Cannot ban your own account
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="border-t border-white/10 pt-2.5 space-y-1.5">
+                        <div className="text-[11px] font-semibold text-slate-300">
+                          Known Devices ({acc.knownDevices?.length ?? (acc.lastDeviceId ? 1 : 0)})
+                        </div>
+                        {(() => {
+                          const devices = Array.from(
+                            new Set([
+                              ...(acc.lastDeviceId ? [acc.lastDeviceId] : []),
+                              ...(acc.knownDevices || []),
+                            ])
+                          );
+                          if (devices.length === 0) {
+                            return (
+                              <div className="text-[11px] text-slate-500">
+                                No device IDs recorded for this account yet.
+                              </div>
+                            );
+                          }
+                          return (
+                            <div className="space-y-1.5">
+                              {devices.map((devId) => {
+                                const devBanned = bannedDeviceMap.has(devId);
+                                const isMine = devId === myDeviceId;
+                                return (
+                                  <div
+                                    key={devId}
+                                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#0B1120] px-2.5 py-2 text-xs"
+                                  >
+                                    <div className="min-w-0 font-mono text-[11px] text-slate-200 truncate">
+                                      <span>{devId}</span>
+                                      {devId === acc.lastDeviceId && (
+                                        <span className="ml-2 font-sans text-amber-300">
+                                          · Last Used
+                                        </span>
+                                      )}
+                                      {isMine && (
+                                        <span className="ml-2 font-sans text-sky-400">
+                                          · Current Admin Device
+                                        </span>
+                                      )}
+                                      <span
+                                        className={`ml-2 font-sans font-bold ${
+                                          devBanned ? 'text-orange-400' : 'text-emerald-400'
+                                        }`}
+                                      >
+                                        · {devBanned ? 'Device Banned' : 'Allowed'}
+                                      </span>
+                                    </div>
+                                    {!isMine && (
+                                      <button
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() =>
+                                          handleToggleDeviceBan(
+                                            devId,
+                                            !devBanned,
+                                            acc.username,
+                                            banReasonDraft
+                                          )
+                                        }
+                                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold transition-colors disabled:opacity-60 whitespace-nowrap ${
+                                          devBanned
+                                            ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+                                            : 'border border-orange-500/40 bg-orange-500/15 text-orange-300 hover:bg-orange-500/25'
+                                        }`}
+                                      >
+                                        {devBanned ? (
+                                          <MonitorCheck className="h-3 w-3" />
+                                        ) : (
+                                          <MonitorOff className="h-3 w-3" />
+                                        )}
+                                        <span>{devBanned ? 'Unban Device' : 'Ban Device Only'}</span>
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
 

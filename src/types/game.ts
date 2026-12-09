@@ -183,12 +183,102 @@ export interface AdminOpponentEffect {
   seq: number;
 }
 
+export interface BannedDeviceRecord {
+  deviceId: string;
+  bannedAt: number;
+  reason?: string;
+  bannedBy?: string;
+  lastUsername?: string;
+}
+
 export interface AccountUser {
   id: string;
   username: string;
   isAdmin?: boolean;
   adminGateEligible?: boolean;
+  banned?: boolean;
+  bannedAt?: number;
+  banReason?: string;
+  lastDeviceId?: string;
+  knownDevices?: string[];
   createdAt: number;
   stats: UserStats;
+}
+
+export type SpecialEventType = 'safe_crack' | 'countdown_numbers';
+
+export type SpecialEventScope = 'global' | 'room';
+
+export type SafeDigitFeedback = 'exact' | 'present' | 'absent';
+
+export interface SafeAttemptRecord {
+  guess: string;
+  feedback: SafeDigitFeedback[];
+  exactCount: number;
+  presentCount: number;
+  cracked: boolean;
+  submittedAt: number;
+}
+
+export interface SafeClueLockPublic {
+  id: string;
+  label: string;
+  prompt: string;
+  unlocked: boolean;
+  clueText: string | null;
+}
+
+export interface CountdownTile {
+  id: string;
+  value: number;
+  kind: 'large' | 'small';
+}
+
+export interface EventParticipantSummary {
+  clientId: string;
+  username: string;
+  cracked: boolean;
+  attemptsCount: number;
+  crackedAtMs: number | null;
+  bestExactCount: number;
+  bestValue: number | null;
+  bestDiff: number | null;
+  bestExpression: string | null;
+  pointsAwarded: number;
+  updatedAt: number;
+}
+
+export interface PublicSpecialEventState {
+  eventId: string;
+  type: SpecialEventType;
+  scope: SpecialEventScope;
+  roomId: string | null;
+  title: string;
+  status: 'active' | 'ended';
+  startedBy: string;
+  startedAt: number;
+  endsAt: number;
+  durationSec: number;
+  // Safe Cracker public state
+  safeConfig?: {
+    codeLength: number;
+    myAttempts: SafeAttemptRecord[];
+    clueLocks: SafeClueLockPublic[];
+    revealedCode: string | null;
+  };
+  // Countdown Numbers public state
+  countdownConfig?: {
+    target: number;
+    largeCount: number;
+    tiles: CountdownTile[];
+    myBestValue: number | null;
+    myBestDiff: number | null;
+    myBestExpression: string | null;
+    myPoints: number;
+    revealedSolutionExpression: string | null;
+    revealedSolutionSteps: string[] | null;
+    revealedSolutionValue: number | null;
+  };
+  leaderboard: EventParticipantSummary[];
 }
 

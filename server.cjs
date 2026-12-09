@@ -5,6 +5,7 @@ const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const { Server } = require('socket.io');
+const { createSpecialEventManager } = require('./serverEvents.cjs');
 
 const app = express();
 const server = http.createServer(app);
@@ -40,18 +41,23 @@ const VALID_OPERATIONS = new Set([
 ]);
 
 const SESSION_COOKIE_NAME = 'blitzmath_session';
+const DEVICE_COOKIE_NAME = 'blitzmath_device';
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
 const ADMIN_FILE = path.join(DATA_DIR, 'admin.json');
+const BANS_FILE = path.join(DATA_DIR, 'bans.json');
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const DEVICE_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 
 let usersCache = null;
 let sessionsCache = null;
 let adminConfigCache = undefined;
+let bannedDevicesCache = null;
 let usersWriteQueue = Promise.resolve();
 let sessionsWriteQueue = Promise.resolve();
 let adminWriteQueue = Promise.resolve();
+let bansWriteQueue = Promise.resolve();
 
 function createEmptyStats() {
   return {
@@ -135,6 +141,40 @@ function saveSessions(sessions) {
     await fs.promises.rename(tmpFile, SESSIONS_FILE);
   });
   return sessionsWriteQueue;
+}
+
+function loadBannedDevices() {
+  if (bannedDevicesCache !== null) return bannedDevicesCache;
+  try {
+    if (!fs.existsSync(BANS_FILE)) {
+      bannedDevicesCache = [];
+      return bannedDevicesCache;
+    }
+    const raw = fs.readFileSync(BANS_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed && parsed.devices)) {
+      bannedDevicesCache = parsed.devices.filter(
+        (d) => d && typeof d.deviceId === 'string' && d.deviceId.trim().length > 0
+      );
+      return bannedDevicesCache;
+    }
+  } catch (err) {
+    console.error('Failed to read device bans store:', err);
+  }
+  bannedDevicesCache = [];
+  return bannedDevicesCache;
+}
+
+function saveBannedDevices(devices) {
+  bannedDevicesCache = devices;
+  const payload = JSON.stringify({ devices });
+  bansWriteQueue = bansWriteQueue.then(async () => {
+    await fs.promises.mkdir(DATA_DIR, { recursive: true });
+    const tmpFile = `${BANS_FILE}.${process.pid}.${Date.now()}.tmp`;
+    await fs.promises.writeFile(tmpFile, payload, 'utf8');
+    await fs.promises.rename(tmpFile, BANS_FILE);
+  });
+  return bansWriteQueue;
 }
 
 function hashSessionToken(rawToken) {
@@ -343,6 +383,72 @@ function extractRequestToken(req) {
   return cookies[SESSION_COOKIE_NAME];
 }
 
+function sanitizeDeviceId(raw) {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (trimmed.length < 8 || trimmed.length > 80) return undefined;
+  if (!/^[a-zA-Z0-9_-]+$/.test(trimmed)) return undefined;
+  return trimmed;
+}
+
+function extractRequestDeviceIds(req) {
+  const cookies = parseCookies(req.headers.cookie);
+  const cookieDeviceId = sanitizeDeviceId(cookies[DEVICE_COOKIE_NAME]);
+  const headerDeviceId = sanitizeDeviceId(req.headers['x-device-id']);
+  const bodyDeviceId = sanitizeDeviceId(req.body && req.body.deviceId);
+  const set = new Set();
+  if (cookieDeviceId) set.add(cookieDeviceId);
+  if (headerDeviceId) set.add(headerDeviceId);
+  if (bodyDeviceId) set.add(bodyDeviceId);
+  const allDeviceIds = Array.from(set);
+  return {
+    cookieDeviceId,
+    headerDeviceId,
+    allDeviceIds,
+    primaryDeviceId: headerDeviceId || cookieDeviceId || bodyDeviceId,
+  };
+}
+
+function findBannedDevice(deviceIds) {
+  if (!deviceIds || deviceIds.length === 0) return undefined;
+  const bans = loadBannedDevices();
+  return bans.find((b) => deviceIds.includes(b.deviceId));
+}
+
+function ensureDeviceCookie(req, res, preferredId) {
+  const cookies = parseCookies(req.headers.cookie);
+  const existingCookie = sanitizeDeviceId(cookies[DEVICE_COOKIE_NAME]);
+  const resolved = existingCookie || sanitizeDeviceId(preferredId) || crypto.randomUUID();
+  if (!existingCookie) {
+    res.cookie(DEVICE_COOKIE_NAME, resolved, {
+      ...getCookieOptions(req),
+      maxAge: DEVICE_TTL_MS,
+    });
+  }
+  return resolved;
+}
+
+function recordDeviceOnUser(user, deviceIds) {
+  if (!deviceIds || deviceIds.length === 0) return false;
+  let changed = false;
+  const currentKnown = Array.isArray(user.knownDevices) ? [...user.knownDevices] : [];
+  for (const id of deviceIds) {
+    if (!currentKnown.includes(id)) {
+      currentKnown.unshift(id);
+      changed = true;
+    }
+  }
+  const latest = deviceIds[0];
+  if (latest && user.lastDeviceId !== latest) {
+    user.lastDeviceId = latest;
+    changed = true;
+  }
+  if (changed) {
+    user.knownDevices = currentKnown.slice(0, 15);
+  }
+  return changed;
+}
+
 function getCookieOptions(req) {
   const fwdProto = String(req.headers['x-forwarded-proto'] || '')
     .split(',')[0]
@@ -395,8 +501,19 @@ function serializePublicUser(user) {
     id: user.id,
     username: user.username,
     isAdmin: Boolean(user.isAdmin),
+    banned: Boolean(user.banned),
+    bannedAt: user.bannedAt,
+    banReason: user.banReason,
     createdAt: user.createdAt,
     stats: publicStats,
+  };
+}
+
+function serializeAdminUser(user) {
+  return {
+    ...serializePublicUser(user),
+    lastDeviceId: user.lastDeviceId,
+    knownDevices: Array.isArray(user.knownDevices) ? user.knownDevices : [],
   };
 }
 
@@ -445,7 +562,7 @@ function serializeRoom(room) {
     roomId: room.roomId,
     roundId: room.roundId,
     status: room.status,
-    players: room.players.map(({ disconnectTimer: _dt, ...rest }) => rest),
+    players: room.players.map(({ disconnectTimer: _dt, userId: _uid, deviceId: _did, ...rest }) => rest),
     settings: room.settings,
     remainingMs:
       room.status === 'playing' && room.endsAt !== null
@@ -486,6 +603,7 @@ function removePlayerImmediately(socketId, clientId, excludeRoomId) {
       if (room.players.length === 0) {
         if (room.endTimeout) clearTimeout(room.endTimeout);
         rooms.delete(roomId);
+        onRoomCleaned(roomId);
       } else {
         if (!room.players.some((p) => p.isHost)) {
           const nextHost = room.players.find((p) => p.connected) || room.players[0];
@@ -496,6 +614,8 @@ function removePlayerImmediately(socketId, clientId, excludeRoomId) {
     }
   }
 }
+
+let onRoomCleaned = () => {};
 
 function handleSocketDisconnect(socketId) {
   for (const [roomId, room] of rooms.entries()) {
@@ -521,6 +641,7 @@ function handleSocketDisconnect(socketId) {
         if (currentRoom.endTimeout) clearTimeout(currentRoom.endTimeout);
         currentRoom.players.forEach(clearPlayerDisconnectTimer);
         rooms.delete(roomId);
+        onRoomCleaned(roomId);
         return;
       }
 
@@ -654,8 +775,61 @@ function applyAdminStatsPatch(target, bodyStats) {
   return { ok: true, updatedAny };
 }
 
+function formatDeviceBanMessage(ban) {
+  return ban.reason
+    ? `This device has been banned by an admin (${ban.reason}).`
+    : 'This device has been banned by an admin.';
+}
+
+function formatAccountBanMessage(user) {
+  return user.banReason
+    ? `This account has been banned by an admin (${user.banReason}).`
+    : 'This account has been banned by an admin.';
+}
+
+function buildDeviceErrorPayload(ban, deviceId) {
+  return {
+    message: formatDeviceBanMessage(ban),
+    deviceBanned: true,
+    deviceId: deviceId || ban.deviceId,
+    reason: ban.reason || null,
+    bannedAt: ban.bannedAt,
+  };
+}
+
+function buildAccountBanErrorPayload(user, extra) {
+  return {
+    message: formatAccountBanMessage(user),
+    accountBanned: true,
+    reason: user.banReason || null,
+    bannedAt: user.bannedAt || null,
+    ...(extra || {}),
+  };
+}
+
+app.get('/api/device/status', (req, res) => {
+  const { allDeviceIds, primaryDeviceId } = extractRequestDeviceIds(req);
+  const ensuredDeviceId = ensureDeviceCookie(req, res, primaryDeviceId);
+  const checkIds = Array.from(new Set([ensuredDeviceId, ...allDeviceIds]));
+  const deviceBan = findBannedDevice(checkIds);
+  return res.json({
+    deviceId: ensuredDeviceId,
+    banned: Boolean(deviceBan),
+    reason: deviceBan ? deviceBan.reason || null : null,
+    bannedAt: deviceBan ? deviceBan.bannedAt || null : null,
+  });
+});
+
 app.post('/api/auth/register', async (req, res) => {
   try {
+    const { allDeviceIds, primaryDeviceId } = extractRequestDeviceIds(req);
+    const ensuredDeviceId = ensureDeviceCookie(req, res, primaryDeviceId);
+    const checkDeviceIds = Array.from(new Set([ensuredDeviceId, ...allDeviceIds]));
+    const deviceBan = findBannedDevice(checkDeviceIds);
+    if (deviceBan) {
+      return res.status(403).json(buildDeviceErrorPayload(deviceBan, ensuredDeviceId));
+    }
+
     const userCheck = validateUsername(req.body && req.body.username);
     if (!userCheck.ok) {
       return res.status(400).json({ message: userCheck.message });
@@ -678,12 +852,18 @@ app.post('/api/auth/register', async (req, res) => {
     }
 
     const passwordHash = await hashPassword(passCheck.password);
+    const orderedDevices = Array.from(
+      new Set([primaryDeviceId, ensuredDeviceId, ...allDeviceIds].filter(Boolean))
+    );
     const newUser = {
       id: newUserId,
       username: userCheck.username,
       usernameLower: lower,
       passwordHash,
       isAdmin: adminCheck.isAdmin,
+      banned: false,
+      lastDeviceId: orderedDevices[0],
+      knownDevices: orderedDevices.slice(0, 15),
       createdAt: Date.now(),
       stats: createEmptyStats(),
     };
@@ -693,6 +873,7 @@ app.post('/api/auth/register', async (req, res) => {
     res.cookie(SESSION_COOKIE_NAME, token, getCookieOptions(req));
     return res.status(201).json({
       token,
+      deviceId: ensuredDeviceId,
       user: serializePublicUser(newUser),
       adminSetupRequired: isAdminSetupRequired(),
       envCodeConfigured: isEnvAdminConfigured(),
@@ -705,6 +886,14 @@ app.post('/api/auth/register', async (req, res) => {
 
 app.post('/api/auth/login', async (req, res) => {
   try {
+    const { allDeviceIds, primaryDeviceId } = extractRequestDeviceIds(req);
+    const ensuredDeviceId = ensureDeviceCookie(req, res, primaryDeviceId);
+    const checkDeviceIds = Array.from(new Set([ensuredDeviceId, ...allDeviceIds]));
+    const deviceBan = findBannedDevice(checkDeviceIds);
+    if (deviceBan) {
+      return res.status(403).json(buildDeviceErrorPayload(deviceBan, ensuredDeviceId));
+    }
+
     const usernameRaw = req.body && typeof req.body.username === 'string' ? req.body.username.trim() : '';
     const passwordRaw = req.body && typeof req.body.password === 'string' ? req.body.password : '';
     if (!usernameRaw || !passwordRaw) {
@@ -723,6 +912,10 @@ app.post('/api/auth/login', async (req, res) => {
       return res.status(401).json({ message: 'Invalid username or password.' });
     }
 
+    if (user.banned) {
+      return res.status(403).json(buildAccountBanErrorPayload(user));
+    }
+
     const adminCheck = await resolveAuthAdminElevation(
       req.body && req.body.adminCode,
       user.id,
@@ -732,8 +925,18 @@ app.post('/api/auth/login', async (req, res) => {
       return res.status(adminCheck.status).json({ message: adminCheck.message });
     }
 
+    let usersDirty = false;
     if (adminCheck.isAdmin && !user.isAdmin) {
       user.isAdmin = true;
+      usersDirty = true;
+    }
+    const orderedDevices = Array.from(
+      new Set([primaryDeviceId, ensuredDeviceId, ...allDeviceIds].filter(Boolean))
+    );
+    if (recordDeviceOnUser(user, orderedDevices)) {
+      usersDirty = true;
+    }
+    if (usersDirty) {
       await saveUsers(users);
     }
 
@@ -741,6 +944,7 @@ app.post('/api/auth/login', async (req, res) => {
     res.cookie(SESSION_COOKIE_NAME, token, getCookieOptions(req));
     return res.json({
       token,
+      deviceId: ensuredDeviceId,
       user: serializePublicUser(user),
       adminSetupRequired: isAdminSetupRequired(),
       envCodeConfigured: isEnvAdminConfigured(),
@@ -762,7 +966,19 @@ app.post('/api/auth/logout', async (req, res) => {
   return res.json({ ok: true });
 });
 
-app.get('/api/account/me', (req, res) => {
+app.get('/api/account/me', async (req, res) => {
+  const { allDeviceIds, primaryDeviceId } = extractRequestDeviceIds(req);
+  const ensuredDeviceId = ensureDeviceCookie(req, res, primaryDeviceId);
+  const checkDeviceIds = Array.from(new Set([ensuredDeviceId, ...allDeviceIds]));
+  const deviceBan = findBannedDevice(checkDeviceIds);
+  if (deviceBan) {
+    return res.status(403).json({
+      ...buildDeviceErrorPayload(deviceBan, ensuredDeviceId),
+      adminSetupRequired: isAdminSetupRequired(),
+      envCodeConfigured: isEnvAdminConfigured(),
+    });
+  }
+
   const cookies = parseCookies(req.headers.cookie);
   const cookieToken = cookies[SESSION_COOKIE_NAME];
   const token = extractBearerToken(req.headers.authorization) || cookieToken;
@@ -770,16 +986,38 @@ app.get('/api/account/me', (req, res) => {
   if (!user) {
     return res.status(401).json({
       message: 'Not logged in.',
+      deviceId: ensuredDeviceId,
       adminSetupRequired: isAdminSetupRequired(),
       envCodeConfigured: isEnvAdminConfigured(),
     });
   }
+  if (user.banned) {
+    await revokeSessionToken(token);
+    const { maxAge: _maxAge, ...clearOpts } = getCookieOptions(req);
+    res.clearCookie(SESSION_COOKIE_NAME, clearOpts);
+    return res.status(403).json(
+      buildAccountBanErrorPayload(user, {
+        deviceId: ensuredDeviceId,
+        adminSetupRequired: isAdminSetupRequired(),
+        envCodeConfigured: isEnvAdminConfigured(),
+      })
+    );
+  }
+
+  const orderedDevices = Array.from(
+    new Set([primaryDeviceId, ensuredDeviceId, ...allDeviceIds].filter(Boolean))
+  );
+  if (recordDeviceOnUser(user, orderedDevices)) {
+    await saveUsers(loadUsers());
+  }
+
   const cookieActive = Boolean(cookieToken && findUserByToken(cookieToken)?.id === user.id);
   if (cookieActive) {
     res.cookie(SESSION_COOKIE_NAME, cookieToken, getCookieOptions(req));
   }
   return res.json({
     user: serializePublicUser(user),
+    deviceId: ensuredDeviceId,
     cookieActive,
     adminSetupRequired: isAdminSetupRequired(),
     envCodeConfigured: isEnvAdminConfigured(),
@@ -793,16 +1031,34 @@ app.get('/api/admin/status', (_req, res) => {
   });
 });
 
+function verifyHttpDeviceAndUser(req, res) {
+  const { allDeviceIds, primaryDeviceId } = extractRequestDeviceIds(req);
+  const deviceBan = findBannedDevice(allDeviceIds);
+  if (deviceBan) {
+    res.status(403).json(buildDeviceErrorPayload(deviceBan, primaryDeviceId));
+    return { ok: false };
+  }
+  const token = extractRequestToken(req);
+  const user = findUserByToken(token);
+  if (!user) {
+    res.status(401).json({ message: 'Log in required.' });
+    return { ok: false };
+  }
+  if (user.banned) {
+    res.status(403).json(buildAccountBanErrorPayload(user));
+    return { ok: false };
+  }
+  return { ok: true, user, deviceIds: allDeviceIds };
+}
+
 app.post('/api/admin/claim-code', async (req, res) => {
   try {
     if (!isTrustedCookieMutation(req)) {
       return res.status(403).json({ message: 'Forbidden.' });
     }
-    const token = extractRequestToken(req);
-    const user = findUserByToken(token);
-    if (!user) {
-      return res.status(401).json({ message: 'Log in required to set the admin passcode.' });
-    }
+    const check = verifyHttpDeviceAndUser(req, res);
+    if (!check.ok) return;
+    const { user } = check;
     if (!isAdminSetupRequired()) {
       return res.status(409).json({ message: 'Admin passcode is already configured.' });
     }
@@ -836,11 +1092,9 @@ app.post('/api/admin/unlock', async (req, res) => {
     if (!isTrustedCookieMutation(req)) {
       return res.status(403).json({ message: 'Forbidden.' });
     }
-    const token = extractRequestToken(req);
-    const user = findUserByToken(token);
-    if (!user) {
-      return res.status(401).json({ message: 'Log in required to activate admin mode.' });
-    }
+    const check = verifyHttpDeviceAndUser(req, res);
+    if (!check.ok) return;
+    const { user } = check;
     if (isAdminSetupRequired()) {
       return res.status(409).json({
         message: 'Admin passcode is not configured yet.',
@@ -874,11 +1128,9 @@ app.post('/api/admin/deactivate', async (req, res) => {
     if (!isTrustedCookieMutation(req)) {
       return res.status(403).json({ message: 'Forbidden.' });
     }
-    const token = extractRequestToken(req);
-    const user = findUserByToken(token);
-    if (!user) {
-      return res.status(401).json({ message: 'Log in required.' });
-    }
+    const check = verifyHttpDeviceAndUser(req, res);
+    if (!check.ok) return;
+    const { user } = check;
     user.isAdmin = false;
     await saveUsers(loadUsers());
     return res.json({ user: serializePublicUser(user) });
@@ -893,11 +1145,9 @@ app.post('/api/admin/update-stats', async (req, res) => {
     if (!isTrustedCookieMutation(req)) {
       return res.status(403).json({ message: 'Forbidden.' });
     }
-    const token = extractRequestToken(req);
-    const user = findUserByToken(token);
-    if (!user) {
-      return res.status(401).json({ message: 'Log in required.' });
-    }
+    const check = verifyHttpDeviceAndUser(req, res);
+    if (!check.ok) return;
+    const { user } = check;
     if (!user.isAdmin) {
       return res.status(403).json({ message: 'Admin access required.' });
     }
@@ -929,17 +1179,15 @@ app.post('/api/admin/update-stats', async (req, res) => {
 });
 
 app.get('/api/admin/users', (req, res) => {
-  const token = extractRequestToken(req);
-  const caller = findUserByToken(token);
-  if (!caller) {
-    return res.status(401).json({ message: 'Log in required.' });
-  }
-  if (!caller.isAdmin) {
+  const check = verifyHttpDeviceAndUser(req, res);
+  if (!check.ok) return;
+  if (!check.user.isAdmin) {
     return res.status(403).json({ message: 'Admin access required.' });
   }
   const users = loadUsers();
   return res.json({
-    users: users.map((u) => serializePublicUser(u)),
+    users: users.map((u) => serializeAdminUser(u)),
+    bannedDevices: loadBannedDevices(),
   });
 });
 
@@ -948,12 +1196,9 @@ app.post('/api/admin/users', async (req, res) => {
     if (!isTrustedCookieMutation(req)) {
       return res.status(403).json({ message: 'Forbidden.' });
     }
-    const token = extractRequestToken(req);
-    const caller = findUserByToken(token);
-    if (!caller) {
-      return res.status(401).json({ message: 'Log in required.' });
-    }
-    if (!caller.isAdmin) {
+    const check = verifyHttpDeviceAndUser(req, res);
+    if (!check.ok) return;
+    if (!check.user.isAdmin) {
       return res.status(403).json({ message: 'Admin access required.' });
     }
 
@@ -979,14 +1224,16 @@ app.post('/api/admin/users', async (req, res) => {
       usernameLower: lower,
       passwordHash,
       isAdmin: Boolean(req.body && req.body.isAdmin),
+      banned: false,
       createdAt: Date.now(),
       stats: createEmptyStats(),
     };
     const nextUsers = [...users, created];
     await saveUsers(nextUsers);
     return res.status(201).json({
-      user: serializePublicUser(created),
-      users: nextUsers.map((u) => serializePublicUser(u)),
+      user: serializeAdminUser(created),
+      users: nextUsers.map((u) => serializeAdminUser(u)),
+      bannedDevices: loadBannedDevices(),
     });
   } catch (err) {
     console.error('Admin create user error:', err);
@@ -999,12 +1246,9 @@ app.post('/api/admin/users/:userId/update', async (req, res) => {
     if (!isTrustedCookieMutation(req)) {
       return res.status(403).json({ message: 'Forbidden.' });
     }
-    const token = extractRequestToken(req);
-    const caller = findUserByToken(token);
-    if (!caller) {
-      return res.status(401).json({ message: 'Log in required.' });
-    }
-    if (!caller.isAdmin) {
+    const check = verifyHttpDeviceAndUser(req, res);
+    if (!check.ok) return;
+    if (!check.user.isAdmin) {
       return res.status(403).json({ message: 'Admin access required.' });
     }
 
@@ -1061,8 +1305,9 @@ app.post('/api/admin/users/:userId/update', async (req, res) => {
 
     await saveUsers(users);
     return res.json({
-      user: serializePublicUser(target),
-      users: users.map((u) => serializePublicUser(u)),
+      user: serializeAdminUser(target),
+      users: users.map((u) => serializeAdminUser(u)),
+      bannedDevices: loadBannedDevices(),
     });
   } catch (err) {
     console.error('Admin update user error:', err);
@@ -1075,11 +1320,9 @@ app.post('/api/admin/users/:userId/revoke-sessions', async (req, res) => {
     if (!isTrustedCookieMutation(req)) {
       return res.status(403).json({ message: 'Forbidden.' });
     }
-    const token = extractRequestToken(req);
-    const caller = findUserByToken(token);
-    if (!caller) {
-      return res.status(401).json({ message: 'Log in required.' });
-    }
+    const check = verifyHttpDeviceAndUser(req, res);
+    if (!check.ok) return;
+    const caller = check.user;
     if (!caller.isAdmin) {
       return res.status(403).json({ message: 'Admin access required.' });
     }
@@ -1102,11 +1345,130 @@ app.post('/api/admin/users/:userId/revoke-sessions', async (req, res) => {
     return res.json({
       ok: true,
       revokedCount,
-      users: users.map((u) => serializePublicUser(u)),
+      users: users.map((u) => serializeAdminUser(u)),
     });
   } catch (err) {
     console.error('Admin revoke sessions error:', err);
     return res.status(500).json({ message: 'Unable to sign out account.' });
+  }
+});
+
+app.post('/api/admin/users/:userId/ban-account', async (req, res) => {
+  try {
+    if (!isTrustedCookieMutation(req)) {
+      return res.status(403).json({ message: 'Forbidden.' });
+    }
+    const check = verifyHttpDeviceAndUser(req, res);
+    if (!check.ok) return;
+    const caller = check.user;
+    if (!caller.isAdmin) {
+      return res.status(403).json({ message: 'Admin access required.' });
+    }
+
+    const targetId = String(req.params.userId || '').trim();
+    const users = loadUsers();
+    const target = users.find((u) => u.id === targetId);
+    if (!target) {
+      return res.status(404).json({ message: 'Account not found.' });
+    }
+    if (target.id === caller.id) {
+      return res.status(400).json({ message: 'You cannot ban your own currently logged-in account.' });
+    }
+
+    const shouldBan = req.body ? req.body.banned !== false : true;
+    const cleanReason =
+      req.body && typeof req.body.reason === 'string' && req.body.reason.trim()
+        ? req.body.reason.trim().slice(0, 160)
+        : undefined;
+
+    if (shouldBan) {
+      target.banned = true;
+      target.bannedAt = Date.now();
+      target.banReason = cleanReason;
+      await saveUsers(users);
+      await revokeAllSessionsForUser(target.id);
+      purgeBannedAccountFromRooms(target.id, formatAccountBanMessage(target), cleanReason);
+    } else {
+      target.banned = false;
+      target.bannedAt = undefined;
+      target.banReason = undefined;
+      await saveUsers(users);
+    }
+
+    return res.json({
+      user: serializeAdminUser(target),
+      users: users.map((u) => serializeAdminUser(u)),
+      bannedDevices: loadBannedDevices(),
+    });
+  } catch (err) {
+    console.error('Admin ban account error:', err);
+    return res.status(500).json({ message: 'Unable to update account ban state.' });
+  }
+});
+
+app.post('/api/admin/bans/device', async (req, res) => {
+  try {
+    if (!isTrustedCookieMutation(req)) {
+      return res.status(403).json({ message: 'Forbidden.' });
+    }
+    const check = verifyHttpDeviceAndUser(req, res);
+    if (!check.ok) return;
+    const caller = check.user;
+    if (!caller.isAdmin) {
+      return res.status(403).json({ message: 'Admin access required.' });
+    }
+
+    const cleanDeviceId = sanitizeDeviceId(req.body && req.body.deviceId);
+    if (!cleanDeviceId) {
+      return res.status(400).json({
+        message: 'Enter a valid device ID (8–80 letters, numbers, _ or -).',
+      });
+    }
+
+    const shouldBan = req.body ? req.body.banned !== false : true;
+    if (shouldBan && check.deviceIds.includes(cleanDeviceId)) {
+      return res.status(400).json({
+        message: 'You cannot ban the device you are currently using.',
+      });
+    }
+
+    const cleanReason =
+      req.body && typeof req.body.reason === 'string' && req.body.reason.trim()
+        ? req.body.reason.trim().slice(0, 160)
+        : undefined;
+    const lastUsername =
+      req.body && typeof req.body.lastUsername === 'string' && req.body.lastUsername.trim()
+        ? req.body.lastUsername.trim().slice(0, 24)
+        : undefined;
+
+    const currentBans = loadBannedDevices();
+    if (shouldBan) {
+      const existingBan = currentBans.find((b) => b.deviceId === cleanDeviceId);
+      const matchedUser = loadUsers().find(
+        (u) => u.lastDeviceId === cleanDeviceId || (Array.isArray(u.knownDevices) && u.knownDevices.includes(cleanDeviceId))
+      );
+      const record = {
+        deviceId: cleanDeviceId,
+        bannedAt: Date.now(),
+        reason: cleanReason,
+        bannedBy: caller.username,
+        lastUsername: lastUsername || (existingBan && existingBan.lastUsername) || (matchedUser && matchedUser.username),
+      };
+      const nextBans = [record, ...currentBans.filter((b) => b.deviceId !== cleanDeviceId)];
+      await saveBannedDevices(nextBans);
+      purgeBannedDeviceFromRooms(cleanDeviceId, formatDeviceBanMessage(record), cleanReason);
+    } else {
+      const nextBans = currentBans.filter((b) => b.deviceId !== cleanDeviceId);
+      await saveBannedDevices(nextBans);
+    }
+
+    return res.json({
+      bannedDevices: loadBannedDevices(),
+      users: loadUsers().map((u) => serializeAdminUser(u)),
+    });
+  } catch (err) {
+    console.error('Admin device ban error:', err);
+    return res.status(500).json({ message: 'Unable to update device ban state.' });
   }
 });
 
@@ -1115,11 +1477,9 @@ app.delete('/api/admin/users/:userId', async (req, res) => {
     if (!isTrustedCookieMutation(req)) {
       return res.status(403).json({ message: 'Forbidden.' });
     }
-    const token = extractRequestToken(req);
-    const caller = findUserByToken(token);
-    if (!caller) {
-      return res.status(401).json({ message: 'Log in required.' });
-    }
+    const check = verifyHttpDeviceAndUser(req, res);
+    if (!check.ok) return;
+    const caller = check.user;
     if (!caller.isAdmin) {
       return res.status(403).json({ message: 'Admin access required.' });
     }
@@ -1137,9 +1497,11 @@ app.delete('/api/admin/users/:userId', async (req, res) => {
     const nextUsers = users.filter((u) => u.id !== targetId);
     await saveUsers(nextUsers);
     await revokeAllSessionsForUser(targetId);
+    purgeBannedAccountFromRooms(targetId, 'Your account was removed by an admin.');
     return res.json({
       deletedId: targetId,
-      users: nextUsers.map((u) => serializePublicUser(u)),
+      users: nextUsers.map((u) => serializeAdminUser(u)),
+      bannedDevices: loadBannedDevices(),
     });
   } catch (err) {
     console.error('Admin delete user error:', err);
@@ -1152,11 +1514,9 @@ app.post('/api/account/record-match', async (req, res) => {
     if (!isTrustedCookieMutation(req)) {
       return res.status(403).json({ message: 'Forbidden.' });
     }
-    const token = extractRequestToken(req);
-    const user = findUserByToken(token);
-    if (!user) {
-      return res.status(401).json({ message: 'Log in required to save stats.' });
-    }
+    const check = verifyHttpDeviceAndUser(req, res);
+    if (!check.ok) return;
+    const { user } = check;
 
     const matchKey =
       req.body && typeof req.body.matchKey === 'string' ? req.body.matchKey.trim().slice(0, 80) : '';
@@ -1268,7 +1628,35 @@ app.post('/api/account/record-match', async (req, res) => {
 
 app.use(express.static(path.join(__dirname, 'dist')));
 
-function resolveSocketUser(socket, payloadToken) {
+const socketDeviceMeta = new Map();
+
+function resolveSocketDevices(socket, payloadDeviceId) {
+  const prev = socketDeviceMeta.get(socket.id);
+  const fromPayload = sanitizeDeviceId(payloadDeviceId);
+  const fromAuth = sanitizeDeviceId(socket.handshake && socket.handshake.auth && socket.handshake.auth.deviceId);
+  const rawHeader = socket.handshake && socket.handshake.headers && socket.handshake.headers['x-device-id'];
+  const fromHeader = sanitizeDeviceId(Array.isArray(rawHeader) ? rawHeader[0] : rawHeader);
+  const cookieHeader = socket.handshake && socket.handshake.headers && socket.handshake.headers.cookie;
+  const cookies = parseCookies(Array.isArray(cookieHeader) ? cookieHeader[0] : cookieHeader);
+  const fromCookie = sanitizeDeviceId(cookies[DEVICE_COOKIE_NAME]);
+
+  const set = new Set((prev && prev.deviceIds) || []);
+  if (fromPayload) set.add(fromPayload);
+  if (fromAuth) set.add(fromAuth);
+  if (fromHeader) set.add(fromHeader);
+  if (fromCookie) set.add(fromCookie);
+
+  const deviceIds = Array.from(set);
+  const primaryDeviceId = fromPayload || fromAuth || fromHeader || fromCookie || (prev && prev.primaryDeviceId);
+  socketDeviceMeta.set(socket.id, {
+    deviceIds,
+    primaryDeviceId,
+    userId: prev && prev.userId,
+  });
+  return { deviceIds, primaryDeviceId };
+}
+
+function resolveRawSocketUser(socket, payloadToken) {
   if (payloadToken) {
     const byPayload = findUserByToken(payloadToken);
     if (byPayload) return byPayload;
@@ -1278,14 +1666,174 @@ function resolveSocketUser(socket, payloadToken) {
   return findUserByToken(cookies[SESSION_COOKIE_NAME]);
 }
 
+function resolveSocketUser(socket, payloadToken) {
+  const user = resolveRawSocketUser(socket, payloadToken);
+  if (!user || user.banned) return undefined;
+  return user;
+}
+
+function checkSocketAccess(socket, payload) {
+  const { deviceIds, primaryDeviceId } = resolveSocketDevices(socket, payload && payload.deviceId);
+  const deviceBan = findBannedDevice(deviceIds);
+  if (deviceBan) {
+    const msg = formatDeviceBanMessage(deviceBan);
+    socket.emit('device:banned', {
+      message: msg,
+      reason: deviceBan.reason || null,
+      bannedAt: deviceBan.bannedAt,
+      deviceId: primaryDeviceId || deviceBan.deviceId,
+    });
+    return { ok: false, kind: 'device', message: msg };
+  }
+
+  const rawUser = resolveRawSocketUser(socket, payload && payload.authToken);
+  if (rawUser && rawUser.banned) {
+    const msg = formatAccountBanMessage(rawUser);
+    socket.emit('account:banned', {
+      message: msg,
+      reason: rawUser.banReason || null,
+      bannedAt: rawUser.bannedAt || null,
+    });
+    return { ok: false, kind: 'account', message: msg };
+  }
+
+  if (rawUser) {
+    const prev = socketDeviceMeta.get(socket.id);
+    socketDeviceMeta.set(socket.id, {
+      deviceIds: (prev && prev.deviceIds) || deviceIds,
+      primaryDeviceId: (prev && prev.primaryDeviceId) || primaryDeviceId,
+      userId: rawUser.id,
+    });
+  }
+
+  return { ok: true, user: rawUser, deviceIds, primaryDeviceId };
+}
+
+function purgeBannedAccountFromRooms(targetUserId, message, reason) {
+  for (const [sockId, meta] of socketDeviceMeta.entries()) {
+    if (meta.userId === targetUserId) {
+      const sock = io.sockets.sockets.get(sockId);
+      if (sock) {
+        sock.emit('account:banned', { message, reason: reason || null });
+        for (const rId of sock.rooms) {
+          if (rId !== sock.id) sock.leave(rId);
+        }
+        specialEvents.setSocketRoom(sock, '', '', null);
+      }
+    }
+  }
+
+  for (const [roomId, room] of rooms.entries()) {
+    const matches = room.players.filter((p) => p.userId === targetUserId);
+    if (matches.length === 0) continue;
+    for (const p of matches) {
+      clearPlayerDisconnectTimer(p);
+      room.adminEffects.delete(p.clientId);
+      const targetSock = io.sockets.sockets.get(p.id);
+      if (targetSock) {
+        targetSock.emit('account:banned', { message, reason: reason || null });
+        targetSock.leave(roomId);
+        specialEvents.setSocketRoom(targetSock, p.clientId, p.name, null);
+      }
+    }
+    room.players = room.players.filter((p) => p.userId !== targetUserId);
+    if (room.players.length === 0) {
+      if (room.endTimeout) clearTimeout(room.endTimeout);
+      rooms.delete(roomId);
+      onRoomCleaned(roomId);
+    } else {
+      if (!room.players.some((p) => p.isHost)) {
+        const nextHost = room.players.find((p) => p.connected) || room.players[0];
+        if (nextHost) nextHost.isHost = true;
+      }
+      io.to(roomId).emit('room:state', serializeRoom(room));
+    }
+  }
+}
+
+function purgeBannedDeviceFromRooms(targetDeviceId, message, reason) {
+  for (const [sockId, meta] of socketDeviceMeta.entries()) {
+    if (meta.deviceIds.includes(targetDeviceId)) {
+      const sock = io.sockets.sockets.get(sockId);
+      if (sock) {
+        sock.emit('device:banned', { message, reason: reason || null, deviceId: targetDeviceId });
+        for (const rId of sock.rooms) {
+          if (rId !== sock.id) sock.leave(rId);
+        }
+        specialEvents.setSocketRoom(sock, '', '', null);
+      }
+    }
+  }
+
+  for (const [roomId, room] of rooms.entries()) {
+    const matches = room.players.filter((p) => {
+      if (p.deviceId === targetDeviceId) return true;
+      const meta = socketDeviceMeta.get(p.id);
+      return Boolean(meta && meta.deviceIds.includes(targetDeviceId));
+    });
+    if (matches.length === 0) continue;
+    for (const p of matches) {
+      clearPlayerDisconnectTimer(p);
+      room.adminEffects.delete(p.clientId);
+      const targetSock = io.sockets.sockets.get(p.id);
+      if (targetSock) {
+        targetSock.emit('device:banned', { message, reason: reason || null, deviceId: targetDeviceId });
+        targetSock.leave(roomId);
+        specialEvents.setSocketRoom(targetSock, p.clientId, p.name, null);
+      }
+    }
+    room.players = room.players.filter((p) => {
+      if (p.deviceId === targetDeviceId) return false;
+      const meta = socketDeviceMeta.get(p.id);
+      return !(meta && meta.deviceIds.includes(targetDeviceId));
+    });
+    if (room.players.length === 0) {
+      if (room.endTimeout) clearTimeout(room.endTimeout);
+      rooms.delete(roomId);
+      onRoomCleaned(roomId);
+    } else {
+      if (!room.players.some((p) => p.isHost)) {
+        const nextHost = room.players.find((p) => p.connected) || room.players[0];
+        if (nextHost) nextHost.isHost = true;
+      }
+      io.to(roomId).emit('room:state', serializeRoom(room));
+    }
+  }
+}
+
+const specialEvents = createSpecialEventManager({
+  io,
+  rooms,
+  resolveSocketUser,
+  findPlayerInRoom,
+  checkSocketAllowed: (sock, payload) => {
+    const res = checkSocketAccess(sock, payload || {});
+    if (!res.ok) {
+      return { ok: false, message: res.message };
+    }
+    return { ok: true };
+  },
+});
+onRoomCleaned = (roomId) => specialEvents.clearRoomEvent(roomId);
+
 io.on('connection', (socket) => {
+  checkSocketAccess(socket);
+  specialEvents.registerSocketHandlers(socket);
   socket.on('room:create', (payload = {}) => {
-    const verifiedUser = resolveSocketUser(socket, payload.authToken);
+    const access = checkSocketAccess(socket, payload);
+    if (!access.ok) {
+      socket.emit('room:error', { message: access.message });
+      return;
+    }
+    const verifiedUser = access.user;
     if (!verifiedUser) {
       socket.emit('room:error', {
         message: 'Log in required to create online matches. Guests can practice solo.',
       });
       return;
+    }
+    if (recordDeviceOnUser(verifiedUser, access.deviceIds)) {
+      saveUsers(loadUsers()).catch(() => {});
     }
     const safeName = verifiedUser.username;
 
@@ -1305,6 +1853,8 @@ io.on('connection', (socket) => {
         {
           id: socket.id,
           clientId: safeClientId,
+          userId: verifiedUser.id,
+          deviceId: access.primaryDeviceId,
           name: safeName,
           isAuthenticated: true,
           score: 0,
@@ -1327,15 +1877,24 @@ io.on('connection', (socket) => {
     rooms.set(roomId, room);
     socket.join(roomId);
     socket.emit('room:state', serializeRoom(room));
+    specialEvents.setSocketRoom(socket, safeClientId, safeName, roomId);
   });
 
   socket.on('room:join', (payload = {}) => {
-    const verifiedUser = resolveSocketUser(socket, payload.authToken);
+    const access = checkSocketAccess(socket, payload);
+    if (!access.ok) {
+      socket.emit('room:error', { message: access.message });
+      return;
+    }
+    const verifiedUser = access.user;
     if (!verifiedUser) {
       socket.emit('room:error', {
         message: 'Log in required to join online matches. Guests can practice solo.',
       });
       return;
+    }
+    if (recordDeviceOnUser(verifiedUser, access.deviceIds)) {
+      saveUsers(loadUsers()).catch(() => {});
     }
     const safeName = verifiedUser.username;
 
@@ -1358,6 +1917,8 @@ io.on('connection', (socket) => {
     if (existing) {
       clearPlayerDisconnectTimer(existing);
       existing.id = socket.id;
+      existing.userId = verifiedUser.id;
+      existing.deviceId = access.primaryDeviceId || existing.deviceId;
       existing.name = safeName;
       existing.isAuthenticated = true;
       existing.connected = true;
@@ -1365,6 +1926,8 @@ io.on('connection', (socket) => {
       room.players.push({
         id: socket.id,
         clientId: safeClientId,
+        userId: verifiedUser.id,
+        deviceId: access.primaryDeviceId,
         name: safeName,
         isAuthenticated: true,
         score: 0,
@@ -1379,18 +1942,27 @@ io.on('connection', (socket) => {
 
     socket.join(cleanId);
     io.to(cleanId).emit('room:state', serializeRoom(room));
+    specialEvents.setSocketRoom(socket, safeClientId, safeName, cleanId);
   });
 
   socket.on('room:rejoin', (payload = {}) => {
     const cleanId = (payload.roomId || '').trim().toUpperCase();
     if (!cleanId) return;
 
-    const verifiedUser = resolveSocketUser(socket, payload.authToken);
+    const access = checkSocketAccess(socket, payload);
+    if (!access.ok) {
+      socket.emit('room:error', { message: access.message });
+      return;
+    }
+    const verifiedUser = access.user;
     if (!verifiedUser) {
       socket.emit('room:error', {
         message: 'Log in required for online matches.',
       });
       return;
+    }
+    if (recordDeviceOnUser(verifiedUser, access.deviceIds)) {
+      saveUsers(loadUsers()).catch(() => {});
     }
 
     const room = rooms.get(cleanId);
@@ -1406,6 +1978,8 @@ io.on('connection', (socket) => {
     if (existing) {
       clearPlayerDisconnectTimer(existing);
       existing.id = socket.id;
+      existing.userId = verifiedUser.id;
+      existing.deviceId = access.primaryDeviceId || existing.deviceId;
       existing.connected = true;
       if (safeName) existing.name = safeName;
       if (verifiedUser) existing.isAuthenticated = true;
@@ -1428,6 +2002,8 @@ io.on('connection', (socket) => {
       room.players.push({
         id: socket.id,
         clientId: safeClientId,
+        userId: verifiedUser.id,
+        deviceId: access.primaryDeviceId,
         name: safeName,
         isAuthenticated: Boolean(verifiedUser),
         score: 0,
@@ -1450,12 +2026,16 @@ io.on('connection', (socket) => {
 
     socket.join(cleanId);
     io.to(cleanId).emit('room:state', serializeRoom(room));
+    specialEvents.setSocketRoom(socket, safeClientId || socket.id, safeName, cleanId);
     if (room.status === 'playing' && safeClientId && room.adminEffects.has(safeClientId)) {
       socket.emit('room:admin-effect', room.adminEffects.get(safeClientId));
     }
   });
 
   socket.on('room:update-settings', (payload = {}) => {
+    const access = checkSocketAccess(socket, payload);
+    if (!access.ok) return;
+
     const cleanId = (payload.roomId || '').trim().toUpperCase();
     const room = rooms.get(cleanId);
     if (!room || !payload.settings) return;
@@ -1480,6 +2060,9 @@ io.on('connection', (socket) => {
   });
 
   socket.on('room:start', (payload = {}) => {
+    const access = checkSocketAccess(socket, payload);
+    if (!access.ok) return;
+
     const cleanId = (payload.roomId || '').trim().toUpperCase();
     const room = rooms.get(cleanId);
     if (!room) return;
@@ -1533,6 +2116,9 @@ io.on('connection', (socket) => {
   });
 
   socket.on('room:score', (payload = {}) => {
+    const access = checkSocketAccess(socket, payload);
+    if (!access.ok) return;
+
     const cleanId = (payload.roomId || '').trim().toUpperCase();
     const room = rooms.get(cleanId);
     if (!room) return;
@@ -1564,6 +2150,9 @@ io.on('connection', (socket) => {
   });
 
   socket.on('room:finish', (payload = {}) => {
+    const access = checkSocketAccess(socket, payload);
+    if (!access.ok) return;
+
     const cleanId = (payload.roomId || '').trim().toUpperCase();
     const room = rooms.get(cleanId);
     if (!room) return;
@@ -1592,6 +2181,9 @@ io.on('connection', (socket) => {
   });
 
   socket.on('room:sync', (payload = {}) => {
+    const access = checkSocketAccess(socket, payload);
+    if (!access.ok) return;
+
     const cleanId = (payload.roomId || '').trim().toUpperCase();
     const room = rooms.get(cleanId);
     if (!room) return;
@@ -1613,7 +2205,12 @@ io.on('connection', (socket) => {
   });
 
   socket.on('room:admin-effect', (payload = {}) => {
-    const verifiedUser = resolveSocketUser(socket, payload.authToken);
+    const access = checkSocketAccess(socket, payload);
+    if (!access.ok) {
+      socket.emit('room:error', { message: access.message });
+      return;
+    }
+    const verifiedUser = access.user;
     if (!verifiedUser || !verifiedUser.isAdmin) {
       socket.emit('room:error', { message: 'Admin access required.' });
       return;
@@ -1675,8 +2272,13 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('room:admin-player-action', (payload = {}) => {
-    const verifiedUser = resolveSocketUser(socket, payload.authToken);
+  socket.on('room:admin-player-action', async (payload = {}) => {
+    const access = checkSocketAccess(socket, payload);
+    if (!access.ok) {
+      socket.emit('room:error', { message: access.message });
+      return;
+    }
+    const verifiedUser = access.user;
     if (!verifiedUser || !verifiedUser.isAdmin) {
       socket.emit('room:error', { message: 'Admin access required.' });
       return;
@@ -1700,16 +2302,94 @@ io.on('connection', (socket) => {
       io.to(target.id).emit('room:kicked', {
         message: 'You were removed from the room by an admin.',
       });
+      const kickedSocket = io.sockets.sockets.get(target.id);
+      if (kickedSocket) {
+        specialEvents.setSocketRoom(kickedSocket, target.clientId, target.name, null);
+      }
       if (room.players.length === 0) {
         if (room.endTimeout) clearTimeout(room.endTimeout);
         rooms.delete(cleanId);
+        specialEvents.clearRoomEvent(cleanId);
       } else {
         if (!room.players.some((p) => p.isHost)) {
-          const nextHost = room.players.find((p) => p.connected) ?? room.players[0];
+          const nextHost = room.players.find((p) => p.connected) || room.players[0];
           if (nextHost) nextHost.isHost = true;
         }
         io.to(cleanId).emit('room:state', serializeRoom(room));
       }
+      return;
+    }
+
+    if (payload.action === 'ban-account') {
+      const users = loadUsers();
+      const targetAccount =
+        (target.userId && users.find((u) => u.id === target.userId)) ||
+        users.find((u) => u.usernameLower === target.name.trim().toLowerCase());
+      if (!targetAccount) {
+        socket.emit('room:error', { message: 'Could not locate an account for that player.' });
+        return;
+      }
+      if (targetAccount.id === verifiedUser.id) {
+        socket.emit('room:error', { message: 'You cannot ban your own account.' });
+        return;
+      }
+      const cleanReason =
+        typeof payload.reason === 'string' && payload.reason.trim()
+          ? payload.reason.trim().slice(0, 160)
+          : 'Banned during live match by admin';
+      targetAccount.banned = true;
+      targetAccount.bannedAt = Date.now();
+      targetAccount.banReason = cleanReason;
+      await saveUsers(users);
+      await revokeAllSessionsForUser(targetAccount.id);
+      purgeBannedAccountFromRooms(
+        targetAccount.id,
+        formatAccountBanMessage(targetAccount),
+        cleanReason
+      );
+      return;
+    }
+
+    if (payload.action === 'ban-device') {
+      const targetUser = target.userId ? findUserById(target.userId) : undefined;
+      const metaForTarget = socketDeviceMeta.get(target.id);
+      const targetDeviceId =
+        target.deviceId ||
+        (metaForTarget && metaForTarget.primaryDeviceId) ||
+        (targetUser && targetUser.lastDeviceId);
+      if (!targetDeviceId) {
+        socket.emit('room:error', {
+          message: 'No device ID is available for that player yet.',
+        });
+        return;
+      }
+      if (access.deviceIds.includes(targetDeviceId)) {
+        socket.emit('room:error', {
+          message: 'You cannot ban the device you are currently using.',
+        });
+        return;
+      }
+      const cleanReason =
+        typeof payload.reason === 'string' && payload.reason.trim()
+          ? payload.reason.trim().slice(0, 160)
+          : 'Banned during live match by admin';
+      const record = {
+        deviceId: targetDeviceId,
+        bannedAt: Date.now(),
+        reason: cleanReason,
+        bannedBy: verifiedUser.username,
+        lastUsername: target.name,
+      };
+      const currentBans = loadBannedDevices();
+      await saveBannedDevices([
+        record,
+        ...currentBans.filter((b) => b.deviceId !== targetDeviceId),
+      ]);
+      purgeBannedDeviceFromRooms(
+        targetDeviceId,
+        formatDeviceBanMessage(record),
+        cleanReason
+      );
       return;
     }
 
@@ -1737,6 +2417,9 @@ io.on('connection', (socket) => {
   });
 
   socket.on('room:return-lobby', (payload = {}) => {
+    const access = checkSocketAccess(socket, payload);
+    if (!access.ok) return;
+
     const cleanId = (payload.roomId || '').trim().toUpperCase();
     const room = rooms.get(cleanId);
     if (!room) return;
@@ -1776,9 +2459,11 @@ io.on('connection', (socket) => {
       }
     }
     removePlayerImmediately(socket.id, payload && payload.clientId);
+    specialEvents.setSocketRoom(socket, (payload && payload.clientId) || '', '', null);
   });
 
   socket.on('disconnect', () => {
+    socketDeviceMeta.delete(socket.id);
     handleSocketDisconnect(socket.id);
   });
 });

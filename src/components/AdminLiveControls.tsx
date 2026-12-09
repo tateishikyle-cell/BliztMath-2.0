@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Flame,
   Gauge,
+  MonitorOff,
   PauseCircle,
   PlayCircle,
   RotateCcw,
@@ -9,6 +10,7 @@ import {
   ShieldCheck,
   StopCircle,
   UserMinus,
+  UserX,
 } from 'lucide-react';
 import {
   AdminCustomQuestionPayload,
@@ -40,7 +42,8 @@ interface AdminLiveControlsProps {
   }) => void;
   onOpponentAction?: (payload: {
     targetClientId: string;
-    action: 'update-score' | 'kick';
+    action: 'update-score' | 'kick' | 'ban-account' | 'ban-device';
+    reason?: string;
     score?: number;
     correctCount?: number;
     wrongCount?: number;
@@ -95,6 +98,7 @@ export function AdminLiveControls({
   const [oppCorrectDraft, setOppCorrectDraft] = useState('0');
   const [oppWrongDraft, setOppWrongDraft] = useState('0');
   const [oppStreakDraft, setOppStreakDraft] = useState('0');
+  const [liveBanReason, setLiveBanReason] = useState('');
 
   useEffect(() => {
     setScoreDraft(String(myScore));
@@ -464,8 +468,13 @@ export function AdminLiveControls({
 
               {onOpponentAction && (
                 <div className="rounded-xl border border-white/10 bg-[#0B1120] p-3.5 space-y-3">
-                  <div className="text-xs font-bold text-slate-300">
-                    Edit Opponent Live Score / Remove from Match
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-slate-300">
+                      Edit Opponent Live Score / Kick / Separate Bans
+                    </div>
+                    <span className="text-[11px] text-slate-400">
+                      Account ban &amp; device ban act independently
+                    </span>
                   </div>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-6 items-end">
                     <label className="space-y-1">
@@ -545,6 +554,55 @@ export function AdminLiveControls({
                     >
                       <UserMinus className="h-3.5 w-3.5" />
                       <span>Kick</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2 border-t border-white/10 pt-3 sm:grid-cols-12 items-center">
+                    <input
+                      type="text"
+                      maxLength={160}
+                      value={liveBanReason}
+                      onChange={(e) => setLiveBanReason(e.target.value)}
+                      placeholder="Optional ban reason..."
+                      className="sm:col-span-6 rounded-lg border border-white/15 bg-[#131C2E] px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none h-[34px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targets =
+                          targetClientId === 'ALL' ? opponents : opponents.filter((o) => o.clientId === targetClientId);
+                        for (const op of targets) {
+                          onOpponentAction({
+                            targetClientId: op.clientId,
+                            action: 'ban-account',
+                            reason: liveBanReason.trim() || undefined,
+                          });
+                        }
+                        setStatusNote('Banned target account(s) (device unchanged).');
+                      }}
+                      className="sm:col-span-3 inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-bold text-rose-300 hover:bg-rose-500/25 h-[34px] whitespace-nowrap"
+                    >
+                      <UserX className="h-3.5 w-3.5" />
+                      <span>Ban Account</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targets =
+                          targetClientId === 'ALL' ? opponents : opponents.filter((o) => o.clientId === targetClientId);
+                        for (const op of targets) {
+                          onOpponentAction({
+                            targetClientId: op.clientId,
+                            action: 'ban-device',
+                            reason: liveBanReason.trim() || undefined,
+                          });
+                        }
+                        setStatusNote('Banned target device(s) (account unchanged).');
+                      }}
+                      className="sm:col-span-3 inline-flex items-center justify-center gap-1.5 rounded-lg border border-orange-500/40 bg-orange-500/15 px-3 py-1.5 text-xs font-bold text-orange-300 hover:bg-orange-500/25 h-[34px] whitespace-nowrap"
+                    >
+                      <MonitorOff className="h-3.5 w-3.5" />
+                      <span>Ban Device</span>
                     </button>
                   </div>
                 </div>

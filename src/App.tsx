@@ -10,6 +10,7 @@ import {
   Lock,
   LogIn,
   LogOut,
+  MonitorOff,
   Play,
   RotateCcw,
   ShieldCheck,
@@ -18,8 +19,10 @@ import {
   Trophy,
   UserCheck,
   Users,
+  UserX,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { AdminCodeGateModal } from './components/AdminCodeGateModal';
 import { AdminLiveControls } from './components/AdminLiveControls';
@@ -28,6 +31,8 @@ import { DifficultyAndTopicsPanel } from './components/DifficultyAndTopicsPanel'
 import { MatchCountdown } from './components/MatchCountdown';
 import { PostMatchReview } from './components/PostMatchReview';
 import { QuestionArena } from './components/QuestionArena';
+import { SpecialEventArena } from './components/SpecialEventArena';
+import { SpecialEventLauncher } from './components/SpecialEventLauncher';
 import { StatsAndPracticeView } from './components/StatsAndPracticeView';
 import {
   AccountUser,
@@ -36,9 +41,12 @@ import {
   AdminOpponentEffect,
   MathOperation,
   MathQuestion,
+  PublicSpecialEventState,
   QuestionReviewItem,
   RoomSettings,
   RoomState,
+  SpecialEventScope,
+  SpecialEventType,
 } from './types/game';
 import {
   buildRoomSettingsFromLevel,
@@ -48,6 +56,7 @@ import {
   OPERATION_CATALOG,
 } from './utils/mathGenerator';
 import { buildPersonalQuestionSet } from './utils/personalPractice';
+import { adoptServerDeviceId, getOrCreateDeviceId } from './utils/deviceId';
 import { soundFX } from './utils/sound';
 
 type Screen = 'lobby' | 'waiting' | 'playing' | 'gameover' | 'stats';
@@ -74,11 +83,15 @@ function getOrCreateClientId(): string {
 
 export default function App() {
   const [clientId] = useState<string>(() => getOrCreateClientId());
+  const [deviceId, setDeviceId] = useState<string>(() => getOrCreateDeviceId());
+  const deviceIdRef = useRef<string>(deviceId);
+  deviceIdRef.current = deviceId;
 
   const socketRef = useRef<Socket | null>(null);
   if (!socketRef.current) {
     socketRef.current = io({
       withCredentials: true,
+      auth: { deviceId },
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionAttempts: Infinity,
@@ -100,6 +113,29 @@ export default function App() {
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
   const [authModalInitialError, setAuthModalInitialError] = useState<string | null>(null);
   const [isPersonalPractice, setIsPersonalPractice] = useState(false);
+  const [deviceBanState, setDeviceBanState] = useState<{
+    banned: boolean;
+    message: string;
+    reason?: string | null;
+    deviceId?: string;
+  } | null>(null);
+  const [accountBanNotice, setAccountBanNotice] = useState<string | null>(null);
+  const [checkingDeviceBan, setCheckingDeviceBan] = useState(false);
+
+  const [globalEvent, setGlobalEvent] = useState<PublicSpecialEventState | null>(null);
+  const [roomEvent, setRoomEvent] = useState<PublicSpecialEventState | null>(null);
+  const [eventExpanded, setEventExpanded] = useState<boolean>(true);
+  const [activeEventTab, setActiveEventTab] = useState<'room' | 'global'>('room');
+  const [eventFeedback, setEventFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [clueResultMsg, setClueResultMsg] = useState<{
+    lockId: string;
+    ok: boolean;
+    message: string;
+  } | null>(null);
+  const lastSeenEventIdsRef = useRef<{ global?: string; room?: string }>({});
 
   const [isSocketConnected, setIsSocketConnected] = useState<boolean>(
     () => socketRef.current?.connected ?? false
@@ -243,6 +279,118 @@ export default function App() {
     []
   );
 
+  const syncDeviceIdFromServer = useCallback((serverDeviceId: unknown) => {
+    if (typeof serverDeviceId === 'string' && serverDeviceId.trim().length >= 8) {
+      adoptServerDeviceId(serverDeviceId);
+      const nextId = getOrCreateDeviceId();
+      if (nextId !== deviceIdRef.current) {
+        deviceIdRef.current = nextId;
+        setDeviceId(nextId);
+        if (socketRef.current) {
+          socketRef.current.auth = { deviceId: nextId };
+        }
+      }
+    }
+  }, []);
+
+  const applyDeviceBan = useCallback(
+    (message?: string, reason?: string | null, bannedDevId?: string) => {
+      if (finishFallbackTimerRef.current !== null) {
+        window.clearTimeout(finishFallbackTimerRef.current);
+        finishFallbackTimerRef.current = null;
+      }
+      if (!isSoloRef.current && activeRoomIdRef.current) {
+        socketRef.current?.emit('room:leave', {
+          roomId: activeRoomIdRef.current,
+          clientId,
+        });
+      }
+      activeRoomIdRef.current = null;
+      prevStatusRef.current = null;
+      prevRoundIdRef.current = null;
+      setRoomState(null);
+      setRoomEvent(null);
+      setIsSolo(false);
+      isSoloRef.current = false;
+      setAuthModalOpen(false);
+      setAdminGateOpen(false);
+      setDeviceBanState({
+        banned: true,
+        message: message || 'This device has been banned by an admin.',
+        reason: reason ?? null,
+        deviceId: bannedDevId || deviceIdRef.current,
+      });
+    },
+    [clientId]
+  );
+
+  const applyAccountBan = useCallback(
+    (message?: string, reason?: string | null) => {
+      if (finishFallbackTimerRef.current !== null) {
+        window.clearTimeout(finishFallbackTimerRef.current);
+        finishFallbackTimerRef.current = null;
+      }
+      if (!isSoloRef.current && activeRoomIdRef.current) {
+        socketRef.current?.emit('room:leave', {
+          roomId: activeRoomIdRef.current,
+          clientId,
+        });
+      }
+      authTokenRef.current = null;
+      activeRoomIdRef.current = null;
+      prevStatusRef.current = null;
+      prevRoundIdRef.current = null;
+      opponentEffectRef.current = null;
+      lastHandledEffectSeqRef.current = 0;
+      setOpponentEffect(null);
+      setAuthToken(null);
+      setAccountUser(null);
+      setCookieBlockedHint(false);
+      setAdminGateOpen(false);
+      setRoomState(null);
+      setRoomEvent(null);
+      setIsSolo(false);
+      isSoloRef.current = false;
+      setScreen('lobby');
+      setAccountBanNotice(
+        message ||
+          (reason
+            ? `Your account has been banned (${reason}). Your device is not banned — you can still practice as a guest or log into another account.`
+            : 'Your account has been banned by an admin. Your device is not banned — you can still practice as a guest or log into another account.')
+      );
+    },
+    [clientId]
+  );
+
+  const checkDeviceStatus = useCallback(async () => {
+    setCheckingDeviceBan(true);
+    try {
+      const res = await fetch('/api/device/status', {
+        method: 'GET',
+        credentials: 'include',
+        cache: 'no-store',
+        headers: { 'X-Device-Id': deviceIdRef.current },
+      });
+      const data = await res.json().catch(() => null);
+      syncDeviceIdFromServer(data?.deviceId);
+      if (data?.banned) {
+        applyDeviceBan(
+          data?.reason
+            ? `This device has been banned by an admin (${data.reason}).`
+            : 'This device has been banned by an admin.',
+          data?.reason ?? null,
+          typeof data?.deviceId === 'string' ? data.deviceId : deviceIdRef.current
+        );
+      } else {
+        setDeviceBanState(null);
+      }
+    } catch {
+      // Non-blocking fallback
+    } finally {
+      setCheckingDeviceBan(false);
+    }
+  }, [applyDeviceBan, syncDeviceIdFromServer]);
+
   // Restore permanent account session on mount and keep synced across tabs / tab switches
   useEffect(() => {
     let cancelled = false;
@@ -250,19 +398,39 @@ export default function App() {
     const restoreSession = async () => {
       const currentToken = authTokenRef.current;
       try {
+        await checkDeviceStatus();
         const res = await fetch('/api/account/me', {
           method: 'GET',
           credentials: 'include',
           cache: 'no-store',
-          headers: currentToken ? { Authorization: `Bearer ${currentToken}` } : undefined,
+          headers: {
+            'X-Device-Id': deviceIdRef.current,
+            ...(currentToken ? { Authorization: `Bearer ${currentToken}` } : {}),
+          },
         });
         if (cancelled) return;
         const data = await res.json().catch(() => null);
+        syncDeviceIdFromServer(data?.deviceId);
         if (!cancelled && typeof data?.adminSetupRequired === 'boolean') {
           setAdminSetupRequired(data.adminSetupRequired);
         }
         if (!cancelled && typeof data?.envCodeConfigured === 'boolean') {
           setEnvCodeConfigured(data.envCodeConfigured);
+        }
+        if (res.status === 403 && data?.deviceBanned) {
+          applyDeviceBan(
+            typeof data?.message === 'string' ? data.message : undefined,
+            typeof data?.reason === 'string' ? data.reason : null,
+            typeof data?.deviceId === 'string' ? data.deviceId : undefined
+          );
+          return;
+        }
+        if (res.status === 403 && data?.accountBanned) {
+          applyAccountBan(
+            typeof data?.message === 'string' ? data.message : undefined,
+            typeof data?.reason === 'string' ? data.reason : null
+          );
+          return;
         }
         if (res.status === 401) {
           authTokenRef.current = null;
@@ -275,6 +443,7 @@ export default function App() {
         if (!cancelled && data?.user) {
           const restoredUser = data.user as AccountUser;
           setAccountUser(restoredUser);
+          setAccountBanNotice(null);
           if (typeof data.cookieActive === 'boolean') {
             setCookieBlockedHint(!data.cookieActive && Boolean(authTokenRef.current));
           }
@@ -335,10 +504,18 @@ export default function App() {
 
     const handleConnect = () => {
       setIsSocketConnected(true);
+      socket.emit('event:subscribe', {
+        clientId,
+        deviceId: deviceIdRef.current,
+        username: playerNameRef.current.trim() || 'Player',
+        authToken: authTokenRef.current ?? undefined,
+        roomId: !isSoloRef.current && activeRoomIdRef.current ? activeRoomIdRef.current : undefined,
+      });
       if (!isSoloRef.current && activeRoomIdRef.current) {
         socket.emit('room:rejoin', {
           roomId: activeRoomIdRef.current,
           clientId,
+          deviceId: deviceIdRef.current,
           playerName: playerNameRef.current.trim(),
           authToken: authTokenRef.current ?? undefined,
           roundId: currentRoundIdRef.current,
@@ -469,10 +646,104 @@ export default function App() {
       prevStatusRef.current = null;
       prevRoundIdRef.current = null;
       setRoomState(null);
+      setRoomEvent(null);
       setIsSolo(false);
       isSoloRef.current = false;
       setRoomError(payload?.message || 'You were removed from the room.');
       setScreen('lobby');
+    };
+
+    const handleEventSync = (payload: {
+      globalEvent?: PublicSpecialEventState | null;
+      roomEvent?: PublicSpecialEventState | null;
+    }) => {
+      if (!payload) return;
+      const nextGlobal = payload.globalEvent ?? null;
+      const nextRoom = payload.roomEvent ?? null;
+      setGlobalEvent(nextGlobal);
+      setRoomEvent(nextRoom);
+
+      if (nextRoom && nextRoom.eventId !== lastSeenEventIdsRef.current.room) {
+        lastSeenEventIdsRef.current.room = nextRoom.eventId;
+        if (nextRoom.status === 'active') {
+          setActiveEventTab('room');
+          setEventExpanded(true);
+          setEventFeedback(null);
+          setClueResultMsg(null);
+        }
+      } else if (nextGlobal && nextGlobal.eventId !== lastSeenEventIdsRef.current.global) {
+        lastSeenEventIdsRef.current.global = nextGlobal.eventId;
+        if (nextGlobal.status === 'active') {
+          setActiveEventTab('global');
+          setEventExpanded(true);
+          setEventFeedback(null);
+          setClueResultMsg(null);
+        }
+      }
+    };
+
+    const handleEventError = (payload: { message?: string }) => {
+      setEventFeedback({
+        type: 'error',
+        text: payload?.message || 'Unable to process event action.',
+      });
+    };
+
+    const handleClueResult = (payload: {
+      lockId?: string;
+      ok?: boolean;
+      message?: string;
+    }) => {
+      if (!payload?.lockId) return;
+      if (payload.ok) {
+        soundFX.playCorrect();
+      } else {
+        soundFX.playWrong();
+      }
+      setClueResultMsg({
+        lockId: payload.lockId,
+        ok: Boolean(payload.ok),
+        message: payload.message || '',
+      });
+    };
+
+    const handleCountdownResult = (payload: {
+      value?: number;
+      diff?: number;
+      points?: number;
+      improved?: boolean;
+    }) => {
+      if (!payload) return;
+      if (payload.diff === 0) {
+        soundFX.playCorrect();
+        setEventFeedback({
+          type: 'success',
+          text: `Exact target (${payload.value})! +10 points recorded.`,
+        });
+      } else {
+        if (payload.improved) {
+          soundFX.playCorrect();
+        }
+        setEventFeedback({
+          type: 'success',
+          text: `Submitted ${payload.value} (${payload.diff} away · ${payload.points ?? 0} pts).`,
+        });
+      }
+    };
+
+    const handleDeviceBannedSocket = (payload: {
+      message?: string;
+      reason?: string | null;
+      deviceId?: string;
+    }) => {
+      applyDeviceBan(payload?.message, payload?.reason ?? null, payload?.deviceId);
+    };
+
+    const handleAccountBannedSocket = (payload: {
+      message?: string;
+      reason?: string | null;
+    }) => {
+      applyAccountBan(payload?.message, payload?.reason ?? null);
     };
 
     socket.on('connect', handleConnect);
@@ -482,9 +753,16 @@ export default function App() {
     socket.on('room:admin-effect', handleAdminEffect);
     socket.on('room:admin-score-sync', handleAdminScoreSync);
     socket.on('room:kicked', handleRoomKicked);
+    socket.on('device:banned', handleDeviceBannedSocket);
+    socket.on('account:banned', handleAccountBannedSocket);
+    socket.on('event:state-sync', handleEventSync);
+    socket.on('event:error', handleEventError);
+    socket.on('event:clue-result', handleClueResult);
+    socket.on('event:countdown-result', handleCountdownResult);
 
     if (socket.connected) {
       setIsSocketConnected(true);
+      handleConnect();
     }
 
     return () => {
@@ -495,8 +773,26 @@ export default function App() {
       socket.off('room:admin-effect', handleAdminEffect);
       socket.off('room:admin-score-sync', handleAdminScoreSync);
       socket.off('room:kicked', handleRoomKicked);
+      socket.off('device:banned', handleDeviceBannedSocket);
+      socket.off('account:banned', handleAccountBannedSocket);
+      socket.off('event:state-sync', handleEventSync);
+      socket.off('event:error', handleEventError);
+      socket.off('event:clue-result', handleClueResult);
+      socket.off('event:countdown-result', handleCountdownResult);
     };
-  }, [beginLocalMatchState, clientId]);
+  }, [applyAccountBan, applyDeviceBan, beginLocalMatchState, clientId]);
+
+  useEffect(() => {
+    const socket = socketRef.current;
+    if (!socket?.connected) return;
+    socket.emit('event:subscribe', {
+      clientId,
+      deviceId,
+      username: accountUser ? accountUser.username : playerName.trim() || 'Player',
+      authToken: authToken ?? undefined,
+      roomId: !isSolo && roomState ? roomState.roomId : undefined,
+    });
+  }, [clientId, deviceId, accountUser, authToken, playerName, isSolo, roomState?.roomId]);
 
   const handleTimerExpire = useCallback(() => {
     if (isSoloRef.current) {
@@ -511,6 +807,7 @@ export default function App() {
         socketRef.current?.emit('room:finish', {
           roomId: activeRoomIdRef.current,
           clientId,
+          deviceId: deviceIdRef.current,
           roundId,
         });
         if (finishFallbackTimerRef.current === null) {
@@ -534,7 +831,7 @@ export default function App() {
     const syncId = window.setInterval(() => {
       if (Date.now() - lastRoomStateAtRef.current < 1800) return;
       if (socketRef.current?.connected) {
-        socketRef.current.emit('room:sync', { roomId, clientId });
+        socketRef.current.emit('room:sync', { roomId, clientId, deviceId: deviceIdRef.current });
       }
     }, 2000);
     return () => window.clearInterval(syncId);
@@ -562,6 +859,7 @@ export default function App() {
       headers: {
         'Content-Type': 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
+        'X-Device-Id': deviceIdRef.current,
         ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
       },
       body: JSON.stringify({
@@ -579,6 +877,22 @@ export default function App() {
       }),
     })
       .then(async (res) => {
+        const data = await res.json().catch(() => null);
+        if (res.status === 403 && data?.deviceBanned) {
+          applyDeviceBan(
+            typeof data?.message === 'string' ? data.message : undefined,
+            typeof data?.reason === 'string' ? data.reason : null,
+            typeof data?.deviceId === 'string' ? data.deviceId : undefined
+          );
+          return;
+        }
+        if (res.status === 403 && data?.accountBanned) {
+          applyAccountBan(
+            typeof data?.message === 'string' ? data.message : undefined,
+            typeof data?.reason === 'string' ? data.reason : null
+          );
+          return;
+        }
         if (res.status === 401) {
           authTokenRef.current = null;
           setAuthToken(null);
@@ -586,7 +900,6 @@ export default function App() {
           return;
         }
         if (!res.ok) return;
-        const data = await res.json().catch(() => null);
         if (data?.user) {
           setAccountUser(data.user as AccountUser);
         }
@@ -651,6 +964,7 @@ export default function App() {
     }
     setAuthRestoring(false);
     setCookieBlockedHint(false);
+    setAccountBanNotice(null);
     setAuthModalInitialError(null);
     setAuthModalOpen(false);
     setRoomError(null);
@@ -658,6 +972,7 @@ export default function App() {
     authChannelRef.current?.postMessage({ type: 'auth:login', user });
     const socket = socketRef.current;
     if (socket) {
+      socket.auth = { deviceId: deviceIdRef.current };
       socket.disconnect().connect();
     }
     window.setTimeout(() => {
@@ -665,9 +980,11 @@ export default function App() {
         method: 'GET',
         credentials: 'include',
         cache: 'no-store',
+        headers: { 'X-Device-Id': deviceIdRef.current },
       })
         .then(async (res) => {
           const data = await res.json().catch(() => null);
+          syncDeviceIdFromServer(data?.deviceId);
           if (typeof data?.adminSetupRequired === 'boolean') {
             setAdminSetupRequired(data.adminSetupRequired);
           }
@@ -740,6 +1057,7 @@ export default function App() {
       credentials: 'include',
       headers: {
         'X-Requested-With': 'XMLHttpRequest',
+        'X-Device-Id': deviceIdRef.current,
         ...(tokenForLogout ? { Authorization: `Bearer ${tokenForLogout}` } : {}),
       },
     })
@@ -764,6 +1082,7 @@ export default function App() {
     socketRef.current?.emit('room:create', {
       playerName: accountUser.username,
       clientId,
+      deviceId: deviceIdRef.current,
       authToken: authToken ?? undefined,
       settings: localSettings,
     });
@@ -788,6 +1107,7 @@ export default function App() {
       roomId: cleanCode,
       playerName: accountUser.username,
       clientId,
+      deviceId: deviceIdRef.current,
       authToken: authToken ?? undefined,
     });
   };
@@ -858,6 +1178,7 @@ export default function App() {
           socketRef.current?.emit('room:update-settings', {
             roomId: targetRoomId,
             clientId,
+            deviceId: deviceIdRef.current,
             settings: nextSettings,
           });
         }, 80);
@@ -878,6 +1199,7 @@ export default function App() {
       socketRef.current?.emit('room:start', {
         roomId: roomState.roomId,
         clientId,
+        deviceId: deviceIdRef.current,
       });
     }
   };
@@ -892,6 +1214,7 @@ export default function App() {
       socketRef.current?.emit('room:finish', {
         roomId: roomState.roomId,
         clientId,
+        deviceId: deviceIdRef.current,
         roundId: roomState.roundId,
         force: true,
       });
@@ -907,6 +1230,7 @@ export default function App() {
       socketRef.current?.emit('room:return-lobby', {
         roomId: roomState.roomId,
         clientId,
+        deviceId: deviceIdRef.current,
       });
     }
   };
@@ -928,6 +1252,7 @@ export default function App() {
     personalWeightsRef.current = undefined;
     setIsPersonalPractice(false);
     setRoomState(null);
+    setRoomEvent(null);
     setIsSolo(false);
     isSoloRef.current = false;
     setRoomError(null);
@@ -969,6 +1294,7 @@ export default function App() {
       socketRef.current?.emit('room:score', {
         roomId: roomState.roomId,
         clientId,
+        deviceId: deviceIdRef.current,
         roundId: roomState.roundId,
         ...nextStats,
       });
@@ -1113,6 +1439,7 @@ export default function App() {
     socketRef.current?.emit('room:admin-effect', {
       roomId: roomState.roomId,
       clientId,
+      deviceId: deviceIdRef.current,
       authToken: authTokenRef.current ?? undefined,
       ...effect,
     });
@@ -1120,7 +1447,8 @@ export default function App() {
 
   const handleOpponentAction = (payload: {
     targetClientId: string;
-    action: 'update-score' | 'kick';
+    action: 'update-score' | 'kick' | 'ban-account' | 'ban-device';
+    reason?: string;
     score?: number;
     correctCount?: number;
     wrongCount?: number;
@@ -1130,6 +1458,7 @@ export default function App() {
     socketRef.current?.emit('room:admin-player-action', {
       roomId: roomState.roomId,
       clientId,
+      deviceId: deviceIdRef.current,
       authToken: authTokenRef.current ?? undefined,
       ...payload,
     });
@@ -1150,6 +1479,7 @@ export default function App() {
         socketRef.current?.emit('room:return-lobby', {
           roomId: roomState.roomId,
           clientId,
+          deviceId: deviceIdRef.current,
         });
       }
     },
@@ -1164,6 +1494,99 @@ export default function App() {
   const isCurrentPlayer = (p: { clientId?: string; id: string }) =>
     (p.clientId && p.clientId === clientId) || p.id === mySocketId;
 
+  const handleLaunchSpecialEvent = (opts: {
+    type: SpecialEventType;
+    scope: SpecialEventScope;
+    durationSec: number;
+    codeLength?: number;
+    largeCount?: number;
+  }) => {
+    setEventFeedback(null);
+    setClueResultMsg(null);
+    socketRef.current?.emit('event:start', {
+      clientId,
+      deviceId: deviceIdRef.current,
+      username: effectivePlayerName || 'Player',
+      authToken: authToken ?? undefined,
+      roomId: opts.scope === 'room' ? roomState?.roomId : undefined,
+      ...opts,
+    });
+  };
+
+  const handleSubmitSafeGuess = (eventId: string, guess: string) => {
+    setEventFeedback(null);
+    socketRef.current?.emit('event:safe-guess', {
+      eventId,
+      guess,
+      clientId,
+      deviceId: deviceIdRef.current,
+      username: effectivePlayerName || 'Player',
+      authToken: authToken ?? undefined,
+    });
+  };
+
+  const handleUnlockSafeClue = (eventId: string, lockId: string, answer: number) => {
+    setClueResultMsg(null);
+    socketRef.current?.emit('event:safe-unlock-clue', {
+      eventId,
+      lockId,
+      answer,
+      clientId,
+      deviceId: deviceIdRef.current,
+      username: effectivePlayerName || 'Player',
+      authToken: authToken ?? undefined,
+    });
+  };
+
+  const handleSubmitCountdown = (eventId: string, expression: string) => {
+    setEventFeedback(null);
+    socketRef.current?.emit('event:countdown-submit', {
+      eventId,
+      expression,
+      clientId,
+      deviceId: deviceIdRef.current,
+      username: effectivePlayerName || 'Player',
+      authToken: authToken ?? undefined,
+    });
+  };
+
+  const handleEndSpecialEvent = (eventId: string) => {
+    socketRef.current?.emit('event:end', {
+      eventId,
+      clientId,
+      deviceId: deviceIdRef.current,
+      authToken: authToken ?? undefined,
+    });
+  };
+
+  const handleDismissSpecialEvent = (eventId: string) => {
+    socketRef.current?.emit('event:dismiss', {
+      eventId,
+      clientId,
+      deviceId: deviceIdRef.current,
+      authToken: authToken ?? undefined,
+    });
+  };
+
+  const myRoomPlayer = useMemo(() => {
+    if (!roomState) return undefined;
+    return roomState.players.find(
+      (p) => (p.clientId && p.clientId === clientId) || p.id === mySocketId
+    );
+  }, [roomState, clientId, mySocketId]);
+
+  const activeSpecialEvent = useMemo(() => {
+    if (activeEventTab === 'room' && roomEvent) return roomEvent;
+    if (activeEventTab === 'global' && globalEvent) return globalEvent;
+    return roomEvent || globalEvent || null;
+  }, [activeEventTab, roomEvent, globalEvent]);
+
+  const canManageDisplayedEvent = useMemo(() => {
+    if (!activeSpecialEvent) return false;
+    if (accountUser?.isAdmin) return true;
+    return activeSpecialEvent.scope === 'room' && Boolean(myRoomPlayer?.isHost);
+  }, [activeSpecialEvent, accountUser?.isAdmin, myRoomPlayer?.isHost]);
+
   const sortedRoomPlayers = useMemo(() => {
     if (!roomState) return [];
     return [...roomState.players].sort((a, b) => {
@@ -1171,6 +1594,44 @@ export default function App() {
       return b.correctCount - a.correctCount;
     });
   }, [roomState]);
+
+  if (deviceBanState?.banned) {
+    return (
+      <div className="min-h-screen bg-[#0B1120] text-slate-100 flex items-center justify-center px-6 py-12">
+        <div className="w-full max-w-lg rounded-2xl border border-orange-500/40 bg-[#131C2E] p-7 sm:p-8 shadow-2xl space-y-5">
+          <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl border border-orange-500/40 bg-orange-500/15 text-orange-300">
+            <MonitorOff className="h-6 w-6" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-2xl font-extrabold text-white">Device Banned</h1>
+            <p className="text-sm text-slate-300 leading-relaxed">{deviceBanState.message}</p>
+            {deviceBanState.reason && (
+              <div className="rounded-xl border border-white/10 bg-[#0B1120] px-4 py-2.5 text-xs text-slate-300">
+                Reason: <span className="font-semibold text-white">{deviceBanState.reason}</span>
+              </div>
+            )}
+            <p className="text-xs text-slate-400 leading-relaxed">
+              This is a device-level ban. Your account itself is separate and has not been banned unless an admin banned it individually.
+            </p>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-[#0B1120] px-4 py-2.5 text-xs text-slate-400">
+            Device ID:{' '}
+            <span className="font-mono font-bold text-slate-200">
+              {deviceBanState.deviceId || deviceId}
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={checkingDeviceBan}
+            onClick={checkDeviceStatus}
+            className="w-full rounded-xl bg-amber-400 py-3 text-sm font-extrabold text-slate-950 hover:bg-amber-300 disabled:opacity-60 transition-colors"
+          >
+            {checkingDeviceBan ? 'Checking Status…' : 'Check Device Status Again'}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#0B1120] text-slate-100">
@@ -1305,9 +1766,103 @@ export default function App() {
         </div>
       )}
 
+      {activeSpecialEvent && screen !== 'playing' && (
+        <div className="mx-auto max-w-6xl px-6 pt-6 space-y-3">
+          {roomEvent && globalEvent && (
+            <div className="flex items-center justify-between gap-3">
+              <div className="inline-grid grid-cols-2 gap-1 rounded-lg border border-white/10 bg-[#131C2E] p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveEventTab('room');
+                    setEventExpanded(true);
+                  }}
+                  className={`rounded-md px-3 py-1.5 text-xs font-bold transition-colors ${
+                    activeSpecialEvent.eventId === roomEvent.eventId
+                      ? 'bg-sky-500 text-slate-950'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Room Event
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveEventTab('global');
+                    setEventExpanded(true);
+                  }}
+                  className={`rounded-md px-3 py-1.5 text-xs font-bold transition-colors ${
+                    activeSpecialEvent.eventId === globalEvent.eventId
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Global Event
+                </button>
+              </div>
+            </div>
+          )}
+
+          {eventExpanded ? (
+            <SpecialEventArena
+              event={activeSpecialEvent}
+              myClientId={clientId}
+              canManage={canManageDisplayedEvent}
+              feedbackMsg={eventFeedback}
+              clueResultMsg={clueResultMsg}
+              onSubmitSafeGuess={handleSubmitSafeGuess}
+              onUnlockSafeClue={handleUnlockSafeClue}
+              onSubmitCountdown={handleSubmitCountdown}
+              onEndEvent={handleEndSpecialEvent}
+              onDismissEvent={handleDismissSpecialEvent}
+              onCloseView={() => setEventExpanded(false)}
+            />
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/35 bg-[#131C2E] px-5 py-3">
+              <div className="text-xs font-semibold text-white">
+                <span className="text-amber-400 font-bold">
+                  {activeSpecialEvent.scope === 'global' ? 'Global Event' : 'Room Event'}
+                </span>{' '}
+                · {activeSpecialEvent.title} ·{' '}
+                {activeSpecialEvent.status === 'active' ? (
+                  <span className="font-mono text-emerald-300">
+                    <MatchCountdown endsAt={activeSpecialEvent.endsAt} suffix="s left" />
+                  </span>
+                ) : (
+                  <span className="text-slate-400">Results ready</span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setEventExpanded(true)}
+                className="rounded-lg bg-amber-400 px-3.5 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-amber-300 transition-colors"
+              >
+                Open Event
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* LOBBY SCREEN */}
       {screen === 'lobby' && (
-        <main className="mx-auto max-w-6xl px-6 py-10">
+        <main className="mx-auto max-w-6xl px-6 py-10 space-y-8">
+          {accountBanNotice && (
+            <div className="flex items-start justify-between gap-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-200">
+              <div className="flex items-start gap-2.5">
+                <UserX className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
+                <span>{accountBanNotice}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAccountBanNotice(null)}
+                aria-label="Dismiss account ban notice"
+                className="rounded p-0.5 text-rose-300 hover:bg-white/10 hover:text-white shrink-0"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 items-start">
             <div className="lg:col-span-5 rounded-2xl border border-white/10 bg-[#131C2E] p-6 sm:p-8 space-y-6">
               <div>
@@ -1563,11 +2118,18 @@ export default function App() {
               )}
             </div>
 
-            <div className="lg:col-span-7">
+            <div className="lg:col-span-7 space-y-6">
               <DifficultyAndTopicsPanel
                 settings={localSettings}
                 onChange={handleSettingsChange}
               />
+              {accountUser?.isAdmin && (
+                <SpecialEventLauncher
+                  canLaunchGlobal={true}
+                  canLaunchRoom={false}
+                  onLaunch={handleLaunchSpecialEvent}
+                />
+              )}
             </div>
           </div>
         </main>
@@ -1670,11 +2232,19 @@ export default function App() {
               </aside>
             )}
 
-            <div className={!isSolo && roomState ? 'lg:col-span-8' : 'lg:col-span-12'}>
+            <div className={!isSolo && roomState ? 'lg:col-span-8 space-y-6' : 'lg:col-span-12 space-y-6'}>
               <DifficultyAndTopicsPanel
                 settings={activeSettings}
                 onChange={handleSettingsChange}
               />
+              {!isSolo && roomState && (accountUser?.isAdmin || myRoomPlayer?.isHost) && (
+                <SpecialEventLauncher
+                  canLaunchGlobal={Boolean(accountUser?.isAdmin)}
+                  canLaunchRoom={true}
+                  roomId={roomState.roomId}
+                  onLaunch={handleLaunchSpecialEvent}
+                />
+              )}
             </div>
           </div>
         </main>
@@ -1972,6 +2542,9 @@ export default function App() {
           setAuthModalOpen(false);
           setAuthModalInitialError(null);
         }}
+        onDeviceBanned={(payload) =>
+          applyDeviceBan(payload.message, payload.reason ?? null, payload.deviceId)
+        }
         onSuccess={handleAuthSuccess}
       />
 

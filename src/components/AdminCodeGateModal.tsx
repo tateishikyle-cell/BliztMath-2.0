@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { KeyRound, ShieldCheck, X } from 'lucide-react';
 import { AccountUser } from '../types/game';
+import { getOrCreateDeviceId } from '../utils/deviceId';
 
 interface AdminCodeGateModalProps {
   isOpen: boolean;
@@ -95,6 +96,7 @@ export function AdminCodeGateModal({
         headers: {
           'Content-Type': 'application/json',
           'X-Requested-With': 'XMLHttpRequest',
+          'X-Device-Id': getOrCreateDeviceId(),
           ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         },
         body: JSON.stringify({ code: trimmed }),

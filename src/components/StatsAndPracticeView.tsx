@@ -32,6 +32,7 @@ import {
   MAX_DIFFICULTY_LEVEL,
   OPERATION_CATALOG,
 } from '../utils/mathGenerator';
+import { getOrCreateDeviceId } from '../utils/deviceId';
 import { analyzeUserTopics, buildPersonalQuestionSet } from '../utils/personalPractice';
 
 interface StatsAndPracticeViewProps {
@@ -139,6 +140,7 @@ export const StatsAndPracticeView = memo(function StatsAndPracticeView({
         headers: {
           'Content-Type': 'application/json',
           'X-Requested-With': 'XMLHttpRequest',
+          'X-Device-Id': getOrCreateDeviceId(),
           ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         },
         body: JSON.stringify(payload),
@@ -230,6 +232,7 @@ export const StatsAndPracticeView = memo(function StatsAndPracticeView({
         headers: {
           'Content-Type': 'application/json',
           'X-Requested-With': 'XMLHttpRequest',
+          'X-Device-Id': getOrCreateDeviceId(),
           ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         },
       });
