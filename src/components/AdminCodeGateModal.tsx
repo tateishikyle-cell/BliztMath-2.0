@@ -134,22 +134,22 @@ export function AdminCodeGateModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 px-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 px-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="admin-gate-title"
     >
-      <div className="w-full max-w-md rounded-2xl border border-amber-400/40 bg-[#131C2E] p-6 sm:p-7 shadow-2xl">
+      <div className="w-full max-w-md rounded-2xl border border-amber-200 bg-white p-6 sm:p-7 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.22)]">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-400">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-600">
               <ShieldCheck className="h-4 w-4" />
               <span>{effectiveMode === 'setup' ? 'Initial Admin Setup' : 'Admin Passcode'}</span>
             </div>
-            <h2 id="admin-gate-title" className="mt-1 text-xl font-extrabold text-white">
+            <h2 id="admin-gate-title" className="mt-1 text-xl font-extrabold text-slate-900">
               {effectiveMode === 'setup' ? 'Set Admin Passcode' : 'Activate Admin Mode'}
             </h2>
-            <p className="mt-1 text-xs text-slate-400 leading-relaxed">
+            <p className="mt-1 text-xs text-slate-500 leading-relaxed">
               {effectiveMode === 'setup' && !liveEnvConfigured
                 ? `Choose an admin passcode (4+ characters) to activate Admin Mode for ${username} and future logins.`
                 : `Enter the admin passcode to give ${username} Admin Mode.`}
@@ -159,7 +159,7 @@ export function AdminCodeGateModal({
             type="button"
             onClick={onClose}
             aria-label="Close admin passcode dialog"
-            className="rounded-lg border border-white/10 p-1.5 text-slate-400 hover:bg-white/10 hover:text-white transition-colors shrink-0"
+            className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors shrink-0"
           >
             <X className="h-4 w-4" />
           </button>
@@ -169,12 +169,12 @@ export function AdminCodeGateModal({
           <div>
             <label
               htmlFor="admin-gate-code-input"
-              className="block text-xs font-semibold text-slate-300 mb-1.5"
+              className="block text-xs font-semibold text-slate-700 mb-1.5"
             >
               Admin Passcode
             </label>
             <div className="relative">
-              <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-amber-400" />
+              <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-amber-600" />
               <input
                 ref={inputRef}
                 id="admin-gate-code-input"
@@ -187,13 +187,13 @@ export function AdminCodeGateModal({
                   if (error) setError(null);
                 }}
                 placeholder="Enter admin passcode"
-                className="w-full rounded-xl border border-white/15 bg-[#0B1120] py-3 pl-10 pr-4 font-mono text-base font-bold tracking-widest text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-[#FFFCF4] py-3 pl-10 pr-4 font-mono text-base font-bold tracking-widest text-slate-900 placeholder-slate-400 focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 focus:outline-none"
               />
             </div>
           </div>
 
           {error && (
-            <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs font-semibold text-rose-300">
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
               {error}
             </div>
           )}
@@ -202,14 +202,14 @@ export function AdminCodeGateModal({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 rounded-xl border border-white/15 bg-[#0B1120] py-3 text-xs font-bold text-slate-300 hover:bg-white/5 hover:text-white transition-colors"
+              className="flex-1 rounded-xl border border-slate-200 bg-[#F8FAFC] py-3 text-xs font-bold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="flex-1 rounded-xl bg-amber-400 py-3 text-xs font-extrabold text-slate-950 hover:bg-amber-300 transition-colors disabled:opacity-60"
+              className="flex-1 rounded-xl bg-gradient-to-r from-[#FACC15] to-[#F59E0B] hover:from-[#FDE047] hover:to-[#FACC15] py-3 text-xs font-extrabold text-slate-950 shadow-xs transition-all disabled:opacity-60"
             >
               {submitting ? 'Checking…' : 'Activate Admin Mode'}
             </button>

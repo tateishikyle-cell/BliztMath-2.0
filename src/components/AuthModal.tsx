@@ -192,18 +192,18 @@ export function AuthModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 px-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 px-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
     >
-      <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#131C2E] p-6 sm:p-7 shadow-2xl">
+      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 sm:p-7 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.22)]">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id="auth-modal-title" className="text-xl font-extrabold text-white">
+            <h2 id="auth-modal-title" className="text-xl font-extrabold text-slate-900">
               {mode === 'login' ? 'Log In to Your Account' : 'Sign In — New Account'}
             </h2>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-slate-500">
               Log in to an existing account or sign in to create a new one to play online matches, track stats, and build personal question sets.
             </p>
           </div>
@@ -211,14 +211,14 @@ export function AuthModal({
             type="button"
             onClick={onClose}
             aria-label="Close account dialog"
-            className="rounded-lg border border-white/10 p-1.5 text-slate-400 hover:bg-white/10 hover:text-white transition-colors shrink-0"
+            className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors shrink-0"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         <div
-          className="mt-5 grid grid-cols-2 gap-1 rounded-lg border border-white/10 bg-[#0B1120] p-1"
+          className="mt-5 grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1"
           role="tablist"
           aria-label="Account mode"
         >
@@ -230,10 +230,10 @@ export function AuthModal({
               setMode('login');
               setError(null);
             }}
-            className={`rounded-md py-2 text-xs font-bold transition-colors ${
+            className={`rounded-lg py-2 text-xs font-bold transition-colors ${
               mode === 'login'
-                ? 'bg-amber-400 text-slate-950'
-                : 'text-slate-300 hover:text-white'
+                ? 'bg-[#FACC15] text-slate-950 shadow-2xs'
+                : 'text-slate-600 hover:text-slate-950'
             }`}
           >
             Log In
@@ -246,10 +246,10 @@ export function AuthModal({
               setMode('register');
               setError(null);
             }}
-            className={`rounded-md py-2 text-xs font-bold transition-colors ${
+            className={`rounded-lg py-2 text-xs font-bold transition-colors ${
               mode === 'register'
-                ? 'bg-amber-400 text-slate-950'
-                : 'text-slate-300 hover:text-white'
+                ? 'bg-[#FACC15] text-slate-950 shadow-2xs'
+                : 'text-slate-600 hover:text-slate-950'
             }`}
           >
             Sign In
@@ -258,11 +258,11 @@ export function AuthModal({
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div>
-            <label htmlFor="auth-username" className="block text-xs font-semibold text-slate-300 mb-1.5">
+            <label htmlFor="auth-username" className="block text-xs font-semibold text-slate-700 mb-1.5">
               Username
             </label>
             <div className="relative">
-              <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 ref={usernameRef}
                 id="auth-username"
@@ -275,17 +275,17 @@ export function AuthModal({
                   if (error) setError(null);
                 }}
                 placeholder="3–20 characters (letters, numbers, _)"
-                className="w-full rounded-xl border border-white/15 bg-[#0B1120] py-2.5 pl-10 pr-4 text-sm font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm font-semibold text-slate-900 placeholder-slate-400 focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 focus:outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="auth-password" className="block text-xs font-semibold text-slate-300 mb-1.5">
+            <label htmlFor="auth-password" className="block text-xs font-semibold text-slate-700 mb-1.5">
               Password
             </label>
             <div className="relative">
-              <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 id="auth-password"
                 type={showPassword ? 'text' : 'password'}
@@ -297,13 +297,13 @@ export function AuthModal({
                   if (error) setError(null);
                 }}
                 placeholder="At least 6 characters"
-                className="w-full rounded-xl border border-white/15 bg-[#0B1120] py-2.5 pl-10 pr-11 text-sm font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-11 text-sm font-semibold text-slate-900 placeholder-slate-400 focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-white transition-colors"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-slate-700 transition-colors"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -311,11 +311,11 @@ export function AuthModal({
           </div>
 
           <div>
-            <label htmlFor="auth-admin-code" className="block text-xs font-semibold text-amber-300 mb-1.5">
-              Admin Passcode <span className="font-normal text-slate-400">(Optional)</span>
+            <label htmlFor="auth-admin-code" className="block text-xs font-semibold text-amber-700 mb-1.5">
+              Admin Passcode <span className="font-normal text-slate-500">(Optional)</span>
             </label>
             <div className="relative">
-              <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-amber-400" />
+              <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-amber-600" />
               <input
                 id="auth-admin-code"
                 type={showAdminCode ? 'text' : 'password'}
@@ -327,18 +327,18 @@ export function AuthModal({
                   if (error) setError(null);
                 }}
                 placeholder="Leave blank for standard account"
-                className="w-full rounded-xl border border-amber-400/35 bg-[#0B1120] py-2.5 pl-10 pr-11 font-mono text-sm font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+                className="w-full rounded-xl border border-amber-200 bg-[#FFFCF4] py-2.5 pl-10 pr-11 font-mono text-sm font-semibold text-slate-900 placeholder-slate-400 focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowAdminCode((prev) => !prev)}
                 aria-label={showAdminCode ? 'Hide admin passcode' : 'Show admin passcode'}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-white transition-colors"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-slate-700 transition-colors"
               >
                 {showAdminCode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
-            <p className="mt-1.5 text-[11px] text-slate-400">
+            <p className="mt-1.5 text-[11px] text-slate-500">
               {liveSetupRequired && !liveEnvConfigured
                 ? 'First-run setup: entering a passcode (4+ characters) here sets it and grants Admin Mode.'
                 : 'Enter the admin passcode to give this account Admin Mode.'}
@@ -346,7 +346,7 @@ export function AuthModal({
           </div>
 
           {error && (
-            <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs font-semibold text-rose-300">
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
               {error}
             </div>
           )}
@@ -355,7 +355,7 @@ export function AuthModal({
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-xl bg-amber-400 py-3 text-sm font-extrabold text-slate-950 hover:bg-amber-300 transition-colors disabled:opacity-60"
+              className="w-full rounded-xl bg-gradient-to-r from-[#FACC15] to-[#F59E0B] hover:from-[#FDE047] hover:to-[#FACC15] py-3 text-sm font-extrabold text-slate-950 shadow-xs transition-all disabled:opacity-60"
             >
               {submitting
                 ? mode === 'login'
@@ -369,7 +369,7 @@ export function AuthModal({
             <button
               type="button"
               onClick={onClose}
-              className="w-full rounded-xl border border-white/10 bg-[#0B1120] py-2.5 text-xs font-semibold text-slate-300 hover:bg-white/5 hover:text-white transition-colors"
+              className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
             >
               Continue as Guest (Solo Only)
             </button>

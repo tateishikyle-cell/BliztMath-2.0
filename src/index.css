@@ -8,8 +8,9 @@
 @layer base {
   body {
     font-family: var(--font-sans);
-    background-color: #0B1120;
-    color: #F1F5F9;
+    background: linear-gradient(135deg, #F3F7FF 0%, #F7F8FC 50%, #EEF2FB 100%);
+    background-attachment: fixed;
+    color: #0F172A;
   }
 
   button:not(:disabled),

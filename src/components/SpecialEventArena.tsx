@@ -145,30 +145,35 @@ export function SpecialEventArena({
   return (
     <section
       aria-label={event.title}
-      className="rounded-2xl border border-amber-400/35 bg-[#131C2E] p-6 sm:p-7 space-y-6 shadow-xl"
+      className="rounded-2xl border border-amber-200 bg-white p-6 sm:p-7 space-y-6 shadow-[0_12px_36px_-12px_rgba(15,23,42,0.08)]"
     >
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-5">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-5">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-amber-300">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-amber-600">
             <span>{event.scope === 'global' ? 'Global Event' : `Room ${event.roomId ?? ''} Event`}</span>
             <span aria-hidden="true">·</span>
             <span>{event.type === 'safe_crack' ? 'Safe Cracker' : 'Countdown Numbers'}</span>
             <span aria-hidden="true">·</span>
-            <span className="text-slate-400 font-normal">Started by {event.startedBy}</span>
+            <span className="text-slate-500 font-normal">Started by {event.startedBy}</span>
           </div>
-          <h2 className="mt-1 text-2xl font-extrabold text-white tracking-tight truncate">
+          <h2 className="mt-1 text-2xl font-extrabold text-slate-900 tracking-tight truncate">
             {event.title}
           </h2>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           {event.status === 'active' ? (
-            <div className="rounded-xl border border-white/10 bg-[#0B1120] px-4 py-2 font-mono text-sm font-extrabold tabular-nums">
-              <MatchCountdown endsAt={event.endsAt} suffix="s left" />
+            <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 font-mono text-sm font-extrabold tabular-nums">
+              <MatchCountdown
+                endsAt={event.endsAt}
+                suffix="s left"
+                normalClassName="text-amber-600"
+                urgentClassName="text-rose-600"
+              />
             </div>
           ) : (
-            <div className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-2 text-xs font-extrabold text-emerald-300">
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-extrabold text-emerald-700">
               Event Ended
             </div>
           )}
@@ -177,7 +182,7 @@ export function SpecialEventArena({
             <button
               type="button"
               onClick={() => onEndEvent(event.eventId)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/40 bg-rose-500/15 px-3.5 py-2 text-xs font-bold text-rose-200 hover:bg-rose-500/25 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 transition-colors"
             >
               <StopCircle className="h-3.5 w-3.5" />
               <span>End Event</span>
@@ -188,7 +193,7 @@ export function SpecialEventArena({
             <button
               type="button"
               onClick={() => onDismissEvent(event.eventId)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#0B1120] px-3.5 py-2 text-xs font-semibold text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors"
             >
               <X className="h-3.5 w-3.5" />
               <span>Clear</span>
@@ -199,7 +204,7 @@ export function SpecialEventArena({
             <button
               type="button"
               onClick={onCloseView}
-              className="rounded-xl border border-white/15 bg-[#0B1120] px-3.5 py-2 text-xs font-semibold text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
+              className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors"
             >
               Minimize
             </button>
@@ -211,8 +216,8 @@ export function SpecialEventArena({
         <div
           className={`rounded-xl border px-4 py-3 text-xs font-semibold ${
             feedbackMsg.type === 'success'
-              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
-              : 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : 'border-rose-200 bg-rose-50 text-rose-700'
           }`}
         >
           {feedbackMsg.text}
@@ -225,8 +230,8 @@ export function SpecialEventArena({
           {event.type === 'safe_crack' && event.safeConfig && (
             <>
               {event.safeConfig.revealedCode ? (
-                <div className="rounded-xl border border-emerald-400/40 bg-emerald-500/10 p-5 text-center space-y-2">
-                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-300">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-center space-y-2">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700">
                     <CheckCircle2 className="h-4 w-4" />
                     <span>{hasCrackedSafe ? 'You Cracked the Safe!' : 'Vault Combination Revealed'}</span>
                   </div>
@@ -234,7 +239,7 @@ export function SpecialEventArena({
                     {event.safeConfig.revealedCode.split('').map((digit, idx) => (
                       <span
                         key={idx}
-                        className="inline-flex h-12 w-11 items-center justify-center rounded-xl border border-emerald-400/50 bg-[#0B1120] font-mono text-2xl font-extrabold text-emerald-300 tabular-nums"
+                        className="inline-flex h-12 w-11 items-center justify-center rounded-xl border border-emerald-300 bg-white font-mono text-2xl font-extrabold text-emerald-700 tabular-nums shadow-2xs"
                       >
                         {digit}
                       </span>
@@ -244,10 +249,10 @@ export function SpecialEventArena({
               ) : (
                 <form onSubmit={handleSafeSubmit} className="space-y-4">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-300">
+                    <span className="text-xs font-semibold text-slate-700">
                       Enter {codeLength}-Digit Combination
                     </span>
-                    <span className="text-xs text-slate-400 tabular-nums">
+                    <span className="text-xs text-slate-500 tabular-nums">
                       {safeAttempts.length}/40 attempts
                     </span>
                   </div>
@@ -262,12 +267,12 @@ export function SpecialEventArena({
                       value={safeGuess}
                       onChange={(e) => setSafeGuess(e.target.value.replace(/\D/g, '').slice(0, codeLength))}
                       placeholder={'0'.repeat(codeLength)}
-                      className="flex-1 min-w-[180px] rounded-xl border border-white/15 bg-[#0B1120] px-4 py-3 font-mono text-2xl font-extrabold tracking-[0.45em] text-white placeholder-slate-600 focus:border-amber-400 focus:outline-none tabular-nums"
+                      className="flex-1 min-w-[180px] rounded-xl border border-slate-200 bg-[#F8FAFC] px-4 py-3 font-mono text-2xl font-extrabold tracking-[0.45em] text-slate-900 placeholder-slate-400 focus:border-amber-400 focus:bg-white focus:outline-none tabular-nums"
                     />
                     <button
                       type="submit"
                       disabled={safeGuess.length !== codeLength || isEnded}
-                      className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-6 py-3.5 text-sm font-extrabold text-slate-950 hover:bg-amber-300 transition-colors disabled:opacity-50"
+                      className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#FACC15] to-[#F59E0B] hover:from-[#FDE047] hover:to-[#FACC15] px-6 py-3.5 text-sm font-extrabold text-slate-950 shadow-xs transition-all disabled:opacity-50"
                     >
                       <KeyRound className="h-4 w-4" />
                       <span>Try Code</span>
@@ -286,7 +291,7 @@ export function SpecialEventArena({
                             setSafeGuess((prev) => `${prev}${d}`.slice(0, codeLength));
                           }
                         }}
-                        className="rounded-lg border border-white/10 bg-[#0B1120] py-2.5 font-mono text-sm font-bold text-white hover:border-amber-400/50 hover:bg-white/5 transition-colors"
+                        className="rounded-lg border border-slate-200 bg-[#F8FAFC] py-2.5 font-mono text-sm font-bold text-slate-900 hover:border-amber-300 hover:bg-amber-50 transition-colors"
                       >
                         {d}
                       </button>
@@ -295,7 +300,7 @@ export function SpecialEventArena({
                       type="button"
                       onClick={() => setSafeGuess((prev) => prev.slice(0, -1))}
                       aria-label="Backspace digit"
-                      className="col-span-3 sm:col-span-2 inline-flex items-center justify-center rounded-lg border border-white/10 bg-[#0B1120] py-2.5 text-xs font-semibold text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
+                      className="col-span-3 sm:col-span-2 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-[#F8FAFC] py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
                     >
                       <Delete className="h-4 w-4" />
                     </button>
@@ -305,12 +310,12 @@ export function SpecialEventArena({
 
               {/* Guess History */}
               <div className="space-y-2.5">
-                <div className="flex items-center justify-between text-xs text-slate-400">
-                  <span className="font-semibold text-slate-300">Attempt History</span>
+                <div className="flex items-center justify-between text-xs text-slate-500">
+                  <span className="font-semibold text-slate-700">Attempt History</span>
                   <span>Green = exact spot · Amber = wrong spot</span>
                 </div>
                 {safeAttempts.length === 0 ? (
-                  <p className="rounded-xl border border-white/10 bg-[#0B1120] px-4 py-5 text-center text-xs text-slate-500">
+                  <p className="rounded-xl border border-slate-200 bg-[#F8FAFC] px-4 py-5 text-center text-xs text-slate-500">
                     No guesses yet. Solve the clue locks on the right or test a {codeLength}-digit combination above.
                   </p>
                 ) : (
@@ -318,17 +323,17 @@ export function SpecialEventArena({
                     {[...safeAttempts].reverse().map((attempt, idx) => (
                       <div
                         key={`${attempt.submittedAt}-${idx}`}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#0B1120] px-3.5 py-2.5"
+                        className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5"
                       >
                         <div className="flex items-center gap-2">
                           {attempt.guess.split('').map((ch, dIdx) => {
                             const status = attempt.feedback[dIdx];
                             const colorCls =
                               status === 'exact'
-                                ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
+                                ? 'border-emerald-300 bg-emerald-100 text-emerald-800'
                                 : status === 'present'
-                                  ? 'border-amber-400/60 bg-amber-400/20 text-amber-200'
-                                  : 'border-white/10 bg-[#131C2E] text-slate-400';
+                                  ? 'border-amber-300 bg-amber-100 text-amber-800'
+                                  : 'border-slate-200 bg-white text-slate-500';
                             return (
                               <span
                                 key={dIdx}
@@ -341,11 +346,11 @@ export function SpecialEventArena({
                         </div>
                         <div className="text-right text-xs tabular-nums">
                           {attempt.cracked ? (
-                            <span className="font-bold text-emerald-300">Unlocked!</span>
+                            <span className="font-bold text-emerald-600">Unlocked!</span>
                           ) : (
-                            <span className="text-slate-400">
-                              <strong className="text-emerald-300">{attempt.exactCount}</strong> exact ·{' '}
-                              <strong className="text-amber-300">{attempt.presentCount}</strong> misplaced
+                            <span className="text-slate-500">
+                              <strong className="text-emerald-600">{attempt.exactCount}</strong> exact ·{' '}
+                              <strong className="text-amber-600">{attempt.presentCount}</strong> misplaced
                             </span>
                           )}
                         </div>
@@ -360,23 +365,23 @@ export function SpecialEventArena({
           {event.type === 'countdown_numbers' && event.countdownConfig && (
             <>
               {/* Target Banner */}
-              <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/10 bg-[#0B1120] p-5">
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-amber-200 bg-[#FFFCF4] p-5">
                 <div>
-                  <div className="text-xs font-semibold text-slate-400">Target Number</div>
-                  <div className="mt-1 font-mono text-5xl font-extrabold tracking-tight text-amber-400 tabular-nums">
+                  <div className="text-xs font-semibold text-slate-500">Target Number</div>
+                  <div className="mt-1 font-mono text-5xl font-extrabold tracking-tight text-amber-600 tabular-nums">
                     {event.countdownConfig.target}
                   </div>
                 </div>
-                <div className="text-right text-xs text-slate-400 space-y-1">
-                  <div>Exact = <strong className="text-emerald-300">10 pts</strong></div>
-                  <div>Within 5 = <strong className="text-amber-300">7 pts</strong> · Within 10 = <strong className="text-sky-300">5 pts</strong></div>
+                <div className="text-right text-xs text-slate-600 space-y-1">
+                  <div>Exact = <strong className="text-emerald-600">10 pts</strong></div>
+                  <div>Within 5 = <strong className="text-amber-600">7 pts</strong> · Within 10 = <strong className="text-sky-600">5 pts</strong></div>
                   <div>Positive exact integers only</div>
                 </div>
               </div>
 
               {/* 6 Number Tiles */}
               <div>
-                <div className="mb-2 text-xs font-semibold text-slate-300">
+                <div className="mb-2 text-xs font-semibold text-slate-700">
                   Available Number Tiles (click to add — each used once)
                 </div>
                 <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-6">
@@ -388,10 +393,10 @@ export function SpecialEventArena({
                       onClick={() => handleAppendCountdownToken(String(tile.value), true)}
                       className={`rounded-xl border py-3.5 font-mono text-xl font-extrabold tabular-nums transition-all ${
                         isUsed || isEnded
-                          ? 'border-white/5 bg-[#0B1120]/50 text-slate-600 cursor-not-allowed'
+                          ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
                           : tile.kind === 'large'
-                            ? 'border-amber-400/50 bg-amber-400/10 text-amber-300 hover:bg-amber-400/20'
-                            : 'border-white/15 bg-[#0B1120] text-white hover:border-sky-400/60 hover:bg-white/5'
+                            ? 'border-amber-300 bg-[#FFF9E6] text-amber-700 hover:bg-amber-100'
+                            : 'border-slate-200 bg-white text-slate-900 hover:border-sky-300 hover:bg-sky-50 shadow-2xs'
                       }`}
                     >
                       {tile.value}
@@ -416,7 +421,7 @@ export function SpecialEventArena({
                       type="button"
                       disabled={isEnded}
                       onClick={() => handleAppendCountdownToken(op.val, false)}
-                      className="min-w-[44px] rounded-lg border border-white/15 bg-[#0B1120] px-3.5 py-2 font-mono text-base font-extrabold text-slate-200 hover:border-amber-400/50 hover:text-white transition-colors disabled:opacity-40"
+                      className="min-w-[44px] rounded-lg border border-slate-200 bg-[#F8FAFC] px-3.5 py-2 font-mono text-base font-extrabold text-slate-800 hover:border-amber-300 hover:bg-amber-50 transition-colors disabled:opacity-40"
                     >
                       {op.label}
                     </button>
@@ -425,7 +430,7 @@ export function SpecialEventArena({
                     type="button"
                     disabled={isEnded || !countdownExpr}
                     onClick={() => setCountdownExpr((prev) => prev.trimEnd().slice(0, -1))}
-                    className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#0B1120] px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-white/10 disabled:opacity-40"
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-40"
                   >
                     <Delete className="h-3.5 w-3.5" />
                     <span>Undo</span>
@@ -434,7 +439,7 @@ export function SpecialEventArena({
                     type="button"
                     disabled={isEnded || !countdownExpr}
                     onClick={() => setCountdownExpr('')}
-                    className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#0B1120] px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-white/10 disabled:opacity-40"
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-40"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                     <span>Clear</span>
@@ -448,12 +453,12 @@ export function SpecialEventArena({
                     value={countdownExpr}
                     onChange={(e) => setCountdownExpr(e.target.value)}
                     placeholder="e.g. (100 + 25) * 3 - 7"
-                    className="flex-1 min-w-[220px] rounded-xl border border-white/15 bg-[#0B1120] px-4 py-3 font-mono text-base font-bold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none disabled:opacity-60"
+                    className="flex-1 min-w-[220px] rounded-xl border border-slate-200 bg-[#F8FAFC] px-4 py-3 font-mono text-base font-bold text-slate-900 placeholder-slate-400 focus:border-amber-400 focus:bg-white focus:outline-none disabled:opacity-60"
                   />
                   <button
                     type="submit"
                     disabled={isEnded || !countdownPreview?.ok}
-                    className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-6 py-3 text-sm font-extrabold text-slate-950 hover:bg-amber-300 transition-colors disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#FACC15] to-[#F59E0B] hover:from-[#FDE047] hover:to-[#FACC15] px-6 py-3 text-sm font-extrabold text-slate-950 shadow-xs transition-all disabled:opacity-50"
                   >
                     <Send className="h-4 w-4" />
                     <span>Submit Answer</span>
@@ -465,9 +470,9 @@ export function SpecialEventArena({
                     className={`rounded-xl border px-4 py-2.5 text-xs font-semibold ${
                       countdownPreview.ok
                         ? previewDiff === 0
-                          ? 'border-emerald-400/50 bg-emerald-500/10 text-emerald-200'
-                          : 'border-sky-400/40 bg-sky-500/10 text-sky-200'
-                        : 'border-rose-400/35 bg-rose-500/10 text-rose-300'
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                          : 'border-sky-200 bg-sky-50 text-sky-800'
+                        : 'border-rose-200 bg-rose-50 text-rose-700'
                     }`}
                   >
                     {countdownPreview.ok && countdownPreview.value !== undefined ? (
@@ -488,17 +493,17 @@ export function SpecialEventArena({
 
               {/* My Best Score */}
               {event.countdownConfig.myBestValue !== null && (
-                <div className="rounded-xl border border-white/10 bg-[#0B1120] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="text-slate-400">
+                <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-slate-600">
                     Your Best:{' '}
-                    <strong className="font-mono text-white">
+                    <strong className="font-mono text-slate-900">
                       {event.countdownConfig.myBestExpression} = {event.countdownConfig.myBestValue}
                     </strong>{' '}
                     ({event.countdownConfig.myBestDiff === 0
                       ? 'exact'
                       : `${event.countdownConfig.myBestDiff} away`})
                   </span>
-                  <span className="font-mono font-extrabold text-amber-400">
+                  <span className="font-mono font-extrabold text-amber-600">
                     {event.countdownConfig.myPoints} pts
                   </span>
                 </div>
@@ -506,20 +511,20 @@ export function SpecialEventArena({
 
               {/* End-of-round Official Solution Reveal */}
               {isEnded && event.countdownConfig.revealedSolutionExpression && (
-                <div className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 p-4 space-y-2">
-                  <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-bold text-emerald-700">
                     <Calculator className="h-4 w-4" />
                     <span>
                       Official Solution ({event.countdownConfig.revealedSolutionValue})
                     </span>
                   </div>
-                  <div className="font-mono text-sm font-bold text-white">
+                  <div className="font-mono text-sm font-bold text-slate-900">
                     {event.countdownConfig.revealedSolutionExpression} ={' '}
                     {event.countdownConfig.revealedSolutionValue}
                   </div>
                   {event.countdownConfig.revealedSolutionSteps &&
                     event.countdownConfig.revealedSolutionSteps.length > 0 && (
-                      <div className="text-xs text-slate-300 space-y-0.5 font-mono">
+                      <div className="text-xs text-slate-600 space-y-0.5 font-mono">
                         {event.countdownConfig.revealedSolutionSteps.map((step, i) => (
                           <div key={i}>• {step}</div>
                         ))}
@@ -535,7 +540,7 @@ export function SpecialEventArena({
         <div className="lg:col-span-5 space-y-6">
           {event.type === 'safe_crack' && event.safeConfig && (
             <div className="space-y-3">
-              <div className="text-xs font-bold uppercase tracking-wider text-amber-400">
+              <div className="text-xs font-bold uppercase tracking-wider text-amber-600">
                 Math Clue Locks
               </div>
               {event.safeConfig.clueLocks.map((lock) => {
@@ -546,23 +551,23 @@ export function SpecialEventArena({
                     key={lock.id}
                     className={`rounded-xl border p-4 space-y-2.5 ${
                       lock.unlocked
-                        ? 'border-emerald-400/35 bg-emerald-500/5'
-                        : 'border-white/10 bg-[#0B1120]'
+                        ? 'border-emerald-200 bg-emerald-50/70'
+                        : 'border-slate-200 bg-[#F8FAFC]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 text-xs font-bold">
-                      <span className={lock.unlocked ? 'text-emerald-300' : 'text-white'}>
+                      <span className={lock.unlocked ? 'text-emerald-700' : 'text-slate-900'}>
                         {lock.label}
                       </span>
                       {lock.unlocked ? (
-                        <LockOpen className="h-3.5 w-3.5 text-emerald-400" />
+                        <LockOpen className="h-3.5 w-3.5 text-emerald-600" />
                       ) : (
                         <Lock className="h-3.5 w-3.5 text-slate-400" />
                       )}
                     </div>
 
                     {lock.unlocked && lock.clueText ? (
-                      <p className="text-xs font-semibold text-emerald-200 leading-relaxed">
+                      <p className="text-xs font-semibold text-emerald-800 leading-relaxed">
                         {lock.clueText}
                       </p>
                     ) : (
@@ -577,7 +582,7 @@ export function SpecialEventArena({
                         }}
                         className="space-y-2"
                       >
-                        <div className="text-xs text-slate-300 font-mono">{lock.prompt}</div>
+                        <div className="text-xs text-slate-700 font-mono">{lock.prompt}</div>
                         <div className="flex gap-2">
                           <input
                             type="number"
@@ -586,18 +591,18 @@ export function SpecialEventArena({
                               setClueInputs((prev) => ({ ...prev, [lock.id]: e.target.value }))
                             }
                             placeholder="Answer"
-                            className="w-28 rounded-lg border border-white/15 bg-[#131C2E] px-3 py-1.5 font-mono text-xs font-bold text-white focus:border-amber-400 focus:outline-none"
+                            className="w-28 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-mono text-xs font-bold text-slate-900 focus:border-amber-400 focus:outline-none"
                           />
                           <button
                             type="submit"
                             disabled={isEnded}
-                            className="rounded-lg bg-sky-500 px-3.5 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-sky-400 transition-colors disabled:opacity-50"
+                            className="rounded-lg bg-sky-500 px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-sky-600 transition-colors disabled:opacity-50"
                           >
                             Unlock Clue
                           </button>
                         </div>
                         {lockMsg && !lockMsg.ok && (
-                          <div className="text-[11px] font-semibold text-rose-300">
+                          <div className="text-[11px] font-semibold text-rose-600">
                             {lockMsg.message}
                           </div>
                         )}
@@ -610,10 +615,10 @@ export function SpecialEventArena({
           )}
 
           {/* Event Standings */}
-          <div className="rounded-xl border border-white/10 bg-[#0B1120] p-4 space-y-3">
-            <div className="flex items-center justify-between text-xs font-bold text-slate-300">
+          <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-3">
+            <div className="flex items-center justify-between text-xs font-bold text-slate-700">
               <span className="inline-flex items-center gap-1.5">
-                <Trophy className="h-3.5 w-3.5 text-amber-400" />
+                <Trophy className="h-3.5 w-3.5 text-amber-600" />
                 <span>Event Standings ({event.leaderboard.length})</span>
               </span>
               <span className="text-slate-500 font-normal">Live updates</span>
@@ -624,7 +629,7 @@ export function SpecialEventArena({
                 Submit a guess or answer to appear on the event board.
               </p>
             ) : (
-              <div className="divide-y divide-white/10">
+              <div className="divide-y divide-slate-200">
                 {event.leaderboard.map((entry, idx) => {
                   const isMe = entry.clientId === myClientId;
                   return (
@@ -633,10 +638,10 @@ export function SpecialEventArena({
                       className="flex items-center justify-between gap-3 py-2.5 text-xs"
                     >
                       <div className="min-w-0">
-                        <div className={`font-bold truncate ${isMe ? 'text-amber-300' : 'text-white'}`}>
+                        <div className={`font-bold truncate ${isMe ? 'text-amber-600' : 'text-slate-900'}`}>
                           #{idx + 1} · {entry.username} {isMe ? '(You)' : ''}
                         </div>
-                        <div className="text-[11px] text-slate-400 tabular-nums">
+                        <div className="text-[11px] text-slate-500 tabular-nums">
                           {event.type === 'safe_crack'
                             ? entry.cracked
                               ? `Cracked in ${Math.round((entry.crackedAtMs ?? 0) / 100) / 10}s (${entry.attemptsCount} tries)`
@@ -648,7 +653,7 @@ export function SpecialEventArena({
                               : `${entry.attemptsCount} tries`}
                         </div>
                       </div>
-                      <div className="font-mono text-sm font-extrabold text-amber-400 tabular-nums shrink-0">
+                      <div className="font-mono text-sm font-extrabold text-amber-600 tabular-nums shrink-0">
                         {entry.pointsAwarded} pts
                       </div>
                     </div>

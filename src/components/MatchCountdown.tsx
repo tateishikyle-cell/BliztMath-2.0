@@ -13,8 +13,8 @@ interface MatchCountdownProps {
 export const MatchCountdown = memo(function MatchCountdown({
   endsAt,
   suffix = 's',
-  normalClassName = 'text-amber-400',
-  urgentClassName = 'text-rose-400',
+  normalClassName = 'text-amber-600',
+  urgentClassName = 'text-rose-600',
   playTicks = false,
   onExpire,
 }: MatchCountdownProps) {

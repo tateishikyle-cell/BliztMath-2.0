@@ -23,6 +23,7 @@ import {
   Volume2,
   VolumeX,
   X,
+  Zap,
 } from 'lucide-react';
 import { AdminCodeGateModal } from './components/AdminCodeGateModal';
 import { AdminLiveControls } from './components/AdminLiveControls';
@@ -1597,26 +1598,26 @@ export default function App() {
 
   if (deviceBanState?.banned) {
     return (
-      <div className="min-h-screen bg-[#0B1120] text-slate-100 flex items-center justify-center px-6 py-12">
-        <div className="w-full max-w-lg rounded-2xl border border-orange-500/40 bg-[#131C2E] p-7 sm:p-8 shadow-2xl space-y-5">
-          <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl border border-orange-500/40 bg-orange-500/15 text-orange-300">
+      <div className="min-h-screen text-slate-900 flex items-center justify-center px-6 py-12">
+        <div className="w-full max-w-lg rounded-2xl border border-orange-200 bg-white p-7 sm:p-8 shadow-[0_20px_50px_-15px_rgba(15,23,42,0.12)] space-y-5">
+          <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl border border-orange-200 bg-orange-50 text-orange-600">
             <MonitorOff className="h-6 w-6" />
           </div>
           <div className="space-y-2">
-            <h1 className="text-2xl font-extrabold text-white">Device Banned</h1>
-            <p className="text-sm text-slate-300 leading-relaxed">{deviceBanState.message}</p>
+            <h1 className="text-2xl font-extrabold text-slate-900">Device Banned</h1>
+            <p className="text-sm text-slate-600 leading-relaxed">{deviceBanState.message}</p>
             {deviceBanState.reason && (
-              <div className="rounded-xl border border-white/10 bg-[#0B1120] px-4 py-2.5 text-xs text-slate-300">
-                Reason: <span className="font-semibold text-white">{deviceBanState.reason}</span>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-600">
+                Reason: <span className="font-semibold text-slate-900">{deviceBanState.reason}</span>
               </div>
             )}
-            <p className="text-xs text-slate-400 leading-relaxed">
+            <p className="text-xs text-slate-500 leading-relaxed">
               This is a device-level ban. Your account itself is separate and has not been banned unless an admin banned it individually.
             </p>
           </div>
-          <div className="rounded-xl border border-white/10 bg-[#0B1120] px-4 py-2.5 text-xs text-slate-400">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-500">
             Device ID:{' '}
-            <span className="font-mono font-bold text-slate-200">
+            <span className="font-mono font-bold text-slate-800">
               {deviceBanState.deviceId || deviceId}
             </span>
           </div>
@@ -1624,7 +1625,7 @@ export default function App() {
             type="button"
             disabled={checkingDeviceBan}
             onClick={checkDeviceStatus}
-            className="w-full rounded-xl bg-amber-400 py-3 text-sm font-extrabold text-slate-950 hover:bg-amber-300 disabled:opacity-60 transition-colors"
+            className="w-full rounded-xl bg-[#FACC15] py-3 text-sm font-extrabold text-slate-950 hover:bg-[#FDE047] disabled:opacity-60 transition-colors shadow-xs"
           >
             {checkingDeviceBan ? 'Checking Status…' : 'Check Device Status Again'}
           </button>
@@ -1634,24 +1635,25 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0B1120] text-slate-100">
+    <div className="min-h-screen text-slate-900">
       {/* Top 3-Zone Bar */}
-      <header className="w-full border-b border-white/10 bg-[#0B1120]">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-6 py-4">
+      <header className="w-full border-b border-slate-200/80 bg-white/95 backdrop-blur-xs">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-6 py-3.5">
           <button
             type="button"
             onClick={handleLeaveToLobby}
-            className="text-xl font-extrabold tracking-tight text-white whitespace-nowrap shrink-0 hover:text-amber-400 transition-colors"
+            className="inline-flex items-center gap-2 text-xl font-extrabold tracking-tight text-slate-900 whitespace-nowrap shrink-0 hover:text-amber-600 transition-colors"
           >
-            BlitzMath Bee
+            <Zap className="h-5 w-5 text-[#FACC15] fill-[#FACC15] shrink-0" />
+            <span>BlitzMath</span>
           </button>
 
-          <nav aria-label="Primary" className="flex items-center gap-6 text-sm font-medium text-slate-300">
+          <nav aria-label="Primary" className="flex items-center gap-6 text-sm font-medium text-slate-600">
             {screen !== 'lobby' && (
               <button
                 type="button"
                 onClick={handleLeaveToLobby}
-                className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+                className="hover:text-slate-950 transition-colors whitespace-nowrap shrink-0"
               >
                 Home
               </button>
@@ -1671,7 +1673,7 @@ export default function App() {
                   setScreen('stats');
                 }}
                 className={`inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
-                  screen === 'stats' ? 'text-amber-400 font-semibold' : 'hover:text-white'
+                  screen === 'stats' ? 'text-amber-600 font-semibold' : 'hover:text-slate-950'
                 }`}
               >
                 <BarChart3 className="h-4 w-4" />
@@ -1681,7 +1683,7 @@ export default function App() {
             <button
               type="button"
               onClick={toggleMute}
-              className="inline-flex items-center gap-1.5 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 hover:text-slate-950 transition-colors whitespace-nowrap shrink-0"
             >
               {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
               <span>{isMuted ? 'Sound Off' : 'Sound On'}</span>
@@ -1690,7 +1692,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="inline-flex items-center gap-1.5 hover:text-white transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 hover:text-slate-950 transition-colors whitespace-nowrap shrink-0"
               >
                 <LogOut className="h-4 w-4" />
                 <span>Log Out</span>
@@ -1699,7 +1701,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => openAuthModal('login')}
-                className="inline-flex items-center gap-1.5 hover:text-amber-300 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 hover:text-slate-950 transition-colors whitespace-nowrap shrink-0"
               >
                 <LogIn className="h-4 w-4" />
                 <span>Log In</span>
@@ -1712,7 +1714,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleEnterSoloSetup}
-                className="rounded-lg bg-amber-400 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-amber-300 transition-colors whitespace-nowrap shrink-0"
+                className="rounded-xl bg-[#FACC15] px-4 py-2 text-sm font-bold text-slate-950 shadow-xs hover:bg-[#FDE047] transition-colors whitespace-nowrap shrink-0"
               >
                 Solo Practice
               </button>
@@ -1727,7 +1729,7 @@ export default function App() {
                   );
                   handleStartPersonalSet(personal.settings, personal.topicWeights);
                 }}
-                className="rounded-lg bg-amber-400 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-amber-300 transition-colors whitespace-nowrap shrink-0"
+                className="rounded-xl bg-[#FACC15] px-4 py-2 text-sm font-bold text-slate-950 shadow-xs hover:bg-[#FDE047] transition-colors whitespace-nowrap shrink-0"
               >
                 Personal Practice
               </button>
@@ -1735,7 +1737,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleStartMatch}
-                className="rounded-lg bg-amber-400 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-amber-300 transition-colors whitespace-nowrap shrink-0"
+                className="rounded-xl bg-[#FACC15] px-4 py-2 text-sm font-bold text-slate-950 shadow-xs hover:bg-[#FDE047] transition-colors whitespace-nowrap shrink-0"
               >
                 Start Match
               </button>
@@ -1743,7 +1745,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleEndRoundEarly}
-                className="rounded-lg border border-white/15 bg-[#131C2E] px-4 py-2 text-sm font-semibold text-white hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
               >
                 End Round
               </button>
@@ -1751,7 +1753,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleStartMatch}
-                className="rounded-lg bg-amber-400 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-amber-300 transition-colors whitespace-nowrap shrink-0"
+                className="rounded-xl bg-[#FACC15] px-4 py-2 text-sm font-bold text-slate-950 shadow-xs hover:bg-[#FDE047] transition-colors whitespace-nowrap shrink-0"
               >
                 Play Again
               </button>
@@ -1761,7 +1763,7 @@ export default function App() {
       </header>
 
       {!isSocketConnected && !isSolo && roomState && (
-        <div className="border-b border-amber-400/30 bg-amber-400/10 px-6 py-2 text-center text-xs font-semibold text-amber-300">
+        <div className="border-b border-amber-200 bg-amber-50 px-6 py-2 text-center text-xs font-semibold text-amber-800">
           Connection interrupted — reconnecting to room {roomState.roomId}…
         </div>
       )}
@@ -1770,17 +1772,17 @@ export default function App() {
         <div className="mx-auto max-w-6xl px-6 pt-6 space-y-3">
           {roomEvent && globalEvent && (
             <div className="flex items-center justify-between gap-3">
-              <div className="inline-grid grid-cols-2 gap-1 rounded-lg border border-white/10 bg-[#131C2E] p-1">
+              <div className="inline-grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
                 <button
                   type="button"
                   onClick={() => {
                     setActiveEventTab('room');
                     setEventExpanded(true);
                   }}
-                  className={`rounded-md px-3 py-1.5 text-xs font-bold transition-colors ${
+                  className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
                     activeSpecialEvent.eventId === roomEvent.eventId
-                      ? 'bg-sky-500 text-slate-950'
-                      : 'text-slate-300 hover:text-white'
+                      ? 'bg-sky-500 text-white'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   Room Event
@@ -1791,10 +1793,10 @@ export default function App() {
                     setActiveEventTab('global');
                     setEventExpanded(true);
                   }}
-                  className={`rounded-md px-3 py-1.5 text-xs font-bold transition-colors ${
+                  className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
                     activeSpecialEvent.eventId === globalEvent.eventId
-                      ? 'bg-amber-400 text-slate-950'
-                      : 'text-slate-300 hover:text-white'
+                      ? 'bg-[#FACC15] text-slate-950'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   Global Event
@@ -1818,24 +1820,29 @@ export default function App() {
               onCloseView={() => setEventExpanded(false)}
             />
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/35 bg-[#131C2E] px-5 py-3">
-              <div className="text-xs font-semibold text-white">
-                <span className="text-amber-400 font-bold">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-white px-5 py-3 shadow-xs">
+              <div className="text-xs font-semibold text-slate-800">
+                <span className="text-amber-600 font-bold">
                   {activeSpecialEvent.scope === 'global' ? 'Global Event' : 'Room Event'}
                 </span>{' '}
                 · {activeSpecialEvent.title} ·{' '}
                 {activeSpecialEvent.status === 'active' ? (
-                  <span className="font-mono text-emerald-300">
-                    <MatchCountdown endsAt={activeSpecialEvent.endsAt} suffix="s left" />
+                  <span className="font-mono">
+                    <MatchCountdown
+                      endsAt={activeSpecialEvent.endsAt}
+                      suffix="s left"
+                      normalClassName="text-emerald-600"
+                      urgentClassName="text-rose-600"
+                    />
                   </span>
                 ) : (
-                  <span className="text-slate-400">Results ready</span>
+                  <span className="text-slate-500">Results ready</span>
                 )}
               </div>
               <button
                 type="button"
                 onClick={() => setEventExpanded(true)}
-                className="rounded-lg bg-amber-400 px-3.5 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-amber-300 transition-colors"
+                className="rounded-xl bg-[#FACC15] px-3.5 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-[#FDE047] transition-colors"
               >
                 Open Event
               </button>
@@ -1848,76 +1855,76 @@ export default function App() {
       {screen === 'lobby' && (
         <main className="mx-auto max-w-6xl px-6 py-10 space-y-8">
           {accountBanNotice && (
-            <div className="flex items-start justify-between gap-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-200">
+            <div className="flex items-start justify-between gap-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
               <div className="flex items-start gap-2.5">
-                <UserX className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
+                <UserX className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
                 <span>{accountBanNotice}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setAccountBanNotice(null)}
                 aria-label="Dismiss account ban notice"
-                className="rounded p-0.5 text-rose-300 hover:bg-white/10 hover:text-white shrink-0"
+                className="rounded p-0.5 text-rose-500 hover:bg-rose-100 hover:text-rose-800 shrink-0"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
           )}
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 items-start">
-            <div className="lg:col-span-5 rounded-2xl border border-white/10 bg-[#131C2E] p-6 sm:p-8 space-y-6">
+            <div className="lg:col-span-5 rounded-2xl border border-slate-200/90 bg-white p-6 sm:p-8 shadow-[0_12px_36px_-12px_rgba(15,23,42,0.08)] space-y-6">
               <div>
-                <h1 className="text-3xl font-extrabold tracking-tight text-white text-balance">
+                <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 text-balance">
                   Real-Time Math Bee
                 </h1>
-                <p className="mt-2 text-sm text-slate-400">
+                <p className="mt-2 text-sm text-slate-500 leading-relaxed">
                   Practice solo as a guest, or log in to race friends in live online rooms, track your correct answers, and build a personal weak-spot question set.
                 </p>
               </div>
 
               {authRestoring && !accountUser ? (
-                <div className="rounded-xl border border-white/10 bg-[#0B1120] p-4 text-xs text-slate-400">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-500">
                   Checking saved account…
                 </div>
               ) : accountUser ? (
-                <div className="rounded-xl border border-amber-400/35 bg-[#0B1120] p-4 space-y-3">
+                <div className="rounded-xl border border-amber-200 bg-[#FFFDF7] p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-xs font-medium text-slate-400">
+                      <div className="text-xs font-medium text-slate-500">
                         Logged-in Account · Used in Online Matches
                       </div>
-                      <div className="mt-0.5 flex items-center gap-1.5 text-base font-extrabold text-white truncate">
-                        <UserCheck className="h-4 w-4 text-amber-400 shrink-0" />
+                      <div className="mt-0.5 flex items-center gap-1.5 text-base font-extrabold text-slate-900 truncate">
+                        <UserCheck className="h-4 w-4 text-amber-600 shrink-0" />
                         <span className="truncate">{accountUser.username}</span>
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={handleSignOut}
-                      className="text-xs font-semibold text-slate-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
+                      className="text-xs font-semibold text-slate-500 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
                     >
                       Switch to Guest
                     </button>
                   </div>
 
-                  <div className="text-xs text-slate-300 tabular-nums">
-                    <span className="font-mono font-bold text-emerald-400">
+                  <div className="text-xs text-slate-600 tabular-nums">
+                    <span className="font-mono font-bold text-emerald-600">
                       {accountUser.stats.totalCorrect}
                     </span>{' '}
                     correct answers ·{' '}
-                    <span className="font-mono font-bold text-white">
+                    <span className="font-mono font-bold text-slate-900">
                       {accountUser.stats.matchesPlayed}
                     </span>{' '}
                     matches played
                   </div>
 
                   {cookieBlockedHint && (
-                    <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-[11px] text-amber-200">
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">
                       <span>Preview frame blocked cookies for reloads.</span>
                       <a
                         href={typeof window !== 'undefined' ? window.location.href : '/'}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-bold text-amber-300 hover:text-white whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1 font-bold text-amber-700 hover:text-amber-900 whitespace-nowrap shrink-0"
                       >
                         <span>Open Full Tab</span>
                         <ExternalLink className="h-3 w-3" />
@@ -1929,9 +1936,9 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setScreen('stats')}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-[#131C2E] px-3 py-2 text-xs font-bold text-white hover:bg-white/10 transition-colors whitespace-nowrap"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap"
                     >
-                      <BarChart3 className="h-3.5 w-3.5 text-amber-400" />
+                      <BarChart3 className="h-3.5 w-3.5 text-amber-600" />
                       <span>Stats &amp; Weak Spots</span>
                     </button>
                     <button
@@ -1944,7 +1951,7 @@ export default function App() {
                         );
                         handleStartPersonalSet(personal.settings, personal.topicWeights);
                       }}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-400/15 border border-amber-400/40 px-3 py-2 text-xs font-bold text-amber-300 hover:bg-amber-400/25 transition-colors whitespace-nowrap"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-100 border border-amber-200 px-3 py-2 text-xs font-bold text-amber-800 hover:bg-amber-200/70 transition-colors whitespace-nowrap"
                     >
                       <Target className="h-3.5 w-3.5" />
                       <span>Personal Set</span>
@@ -1952,29 +1959,29 @@ export default function App() {
                   </div>
 
                   {accountUser.isAdmin ? (
-                    <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-xs">
-                      <span className="inline-flex items-center gap-1.5 font-bold text-amber-400">
+                    <div className="flex items-center justify-between gap-2 border-t border-amber-200/70 pt-2.5 text-xs">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-amber-700">
                         <ShieldCheck className="h-3.5 w-3.5" />
                         <span>Admin Mode Active</span>
                       </span>
                       <button
                         type="button"
                         onClick={handleOpenAdminStats}
-                        className="font-semibold text-amber-300 hover:text-white underline underline-offset-2"
+                        className="font-semibold text-amber-700 hover:text-amber-900 underline underline-offset-2"
                       >
                         Manage Accounts &amp; Stats
                       </button>
                     </div>
                   ) : (
-                    <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-xs">
-                      <span className="text-slate-400">Standard Account</span>
+                    <div className="flex items-center justify-between gap-2 border-t border-amber-200/70 pt-2.5 text-xs">
+                      <span className="text-slate-500">Standard Account</span>
                       <button
                         type="button"
                         onClick={() => {
                           setAdminGateMode(adminSetupRequired ? 'setup' : 'unlock');
                           setAdminGateOpen(true);
                         }}
-                        className="inline-flex items-center gap-1 font-bold text-amber-400 hover:text-amber-300"
+                        className="inline-flex items-center gap-1 font-bold text-amber-600 hover:text-amber-700"
                       >
                         <KeyRound className="h-3 w-3" />
                         <span>Enter Admin Passcode</span>
@@ -1986,13 +1993,13 @@ export default function App() {
                 <div className="space-y-3">
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-2">
-                      <label htmlFor="nickname-input" className="block text-xs font-semibold text-slate-300">
-                        Guest Name / Nickname <span className="text-amber-400">(Required for Solo)</span>
+                      <label htmlFor="nickname-input" className="block text-xs font-semibold text-slate-700">
+                        Guest Name / Nickname <span className="text-amber-600">(Required for Solo)</span>
                       </label>
                       <button
                         type="button"
                         onClick={() => openAuthModal('login')}
-                        className="text-xs font-semibold text-amber-400 hover:text-amber-300 transition-colors whitespace-nowrap"
+                        className="text-xs font-semibold text-amber-600 hover:text-amber-700 transition-colors whitespace-nowrap"
                       >
                         Log in / Sign in
                       </button>
@@ -2010,10 +2017,10 @@ export default function App() {
                           setRoomError(null);
                         }
                       }}
-                      className={`w-full rounded-xl border bg-[#0B1120] px-4 py-3 text-sm font-semibold text-white placeholder-slate-500 focus:outline-none ${
+                      className={`w-full rounded-xl border bg-white px-4 py-3 text-sm font-semibold text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 ${
                         roomError && !playerName.trim()
-                          ? 'border-rose-500 focus:border-rose-400'
-                          : 'border-white/15 focus:border-amber-400'
+                          ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-400/20'
+                          : 'border-slate-200 focus:border-amber-400 focus:ring-amber-400/20'
                       }`}
                     />
                     <p className="mt-1.5 text-xs text-slate-500">
@@ -2024,7 +2031,7 @@ export default function App() {
               )}
 
               {roomError && (
-                <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-300">
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
                   {roomError}
                 </div>
               )}
@@ -2035,7 +2042,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={handleCreateRoom}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 py-3.5 text-sm font-extrabold text-slate-950 hover:bg-amber-300 transition-colors"
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FACC15] to-[#F59E0B] hover:from-[#FDE047] hover:to-[#FACC15] py-3.5 text-sm font-extrabold text-slate-950 shadow-xs transition-all"
                     >
                       <Users className="h-4 w-4" />
                       <span>Create Multiplayer Room</span>
@@ -2044,16 +2051,16 @@ export default function App() {
                     <button
                       type="button"
                       onClick={handleEnterSoloSetup}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#0B1120] py-3 text-sm font-bold text-white hover:bg-white/10 transition-colors"
+                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-[#F8FAFC] py-3 text-sm font-bold text-slate-800 hover:bg-slate-100 transition-colors"
                     >
                       <Play className="h-4 w-4" />
                       <span>Practice Solo</span>
                     </button>
                   </div>
 
-                  <div className="border-t border-white/10 pt-5">
+                  <div className="border-t border-slate-200 pt-5">
                     <form onSubmit={handleJoinRoom} className="space-y-2.5">
-                      <label htmlFor="room-code-input" className="block text-xs font-semibold text-slate-300">
+                      <label htmlFor="room-code-input" className="block text-xs font-semibold text-slate-700">
                         Join Existing Room
                       </label>
                       <div className="flex gap-2">
@@ -2064,11 +2071,11 @@ export default function App() {
                           value={joinCodeInput}
                           onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
                           maxLength={6}
-                          className="flex-1 rounded-xl border border-white/15 bg-[#0B1120] px-4 py-3 font-mono text-sm font-bold uppercase tracking-widest text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+                          className="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-3 font-mono text-sm font-bold uppercase tracking-widest text-slate-900 placeholder-slate-400 focus:border-sky-400 focus:outline-none"
                         />
                         <button
                           type="submit"
-                          className="rounded-xl bg-sky-500 px-6 py-3 text-sm font-extrabold text-slate-950 hover:bg-sky-400 transition-colors whitespace-nowrap shrink-0"
+                          className="rounded-xl bg-gradient-to-r from-[#38BDF8] to-[#0EA5E9] hover:from-[#0EA5E9] hover:to-[#0284C7] px-6 py-3 text-sm font-extrabold text-white shadow-xs transition-all whitespace-nowrap shrink-0"
                         >
                           Join
                         </button>
@@ -2081,34 +2088,34 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleEnterSoloSetup}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 py-3.5 text-sm font-extrabold text-slate-950 hover:bg-amber-300 transition-colors"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FACC15] to-[#F59E0B] hover:from-[#FDE047] hover:to-[#FACC15] py-3.5 text-sm font-extrabold text-slate-950 shadow-xs transition-all"
                   >
                     <Play className="h-4 w-4" />
                     <span>Practice Solo as Guest</span>
                   </button>
 
-                  <div className="rounded-xl border border-white/10 bg-[#0B1120] p-4 space-y-3">
+                  <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-xs font-bold text-slate-300">
-                        <Lock className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                      <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
+                        <Lock className="h-3.5 w-3.5 text-amber-600 shrink-0" />
                         <span>Online Multiplayer (Account Required)</span>
                       </div>
                     </div>
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-slate-500">
                       Guests cannot create or join online matches. Log in or sign in to play against other people using your username.
                     </p>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 gap-2.5">
                       <button
                         type="button"
                         onClick={() => openAuthModal('login')}
-                        className="rounded-lg bg-sky-500 py-2.5 text-xs font-extrabold text-slate-950 hover:bg-sky-400 transition-colors"
+                        className="rounded-lg bg-gradient-to-r from-[#38BDF8] to-[#0EA5E9] hover:from-[#0EA5E9] hover:to-[#0284C7] py-2.5 text-xs font-extrabold text-white shadow-xs transition-all"
                       >
                         Log In
                       </button>
                       <button
                         type="button"
                         onClick={() => openAuthModal('register')}
-                        className="rounded-lg border border-white/15 bg-[#131C2E] py-2.5 text-xs font-bold text-white hover:bg-white/10 transition-colors"
+                        className="rounded-lg bg-gradient-to-r from-[#818CF8] to-[#9333EA] hover:from-[#6366F1] hover:to-[#7E22CE] py-2.5 text-xs font-extrabold text-white shadow-xs transition-all"
                       >
                         Sign In (New)
                       </button>
@@ -2153,12 +2160,12 @@ export default function App() {
       {/* WAITING ROOM / MATCH SETUP SCREEN */}
       {screen === 'waiting' && (
         <main className="mx-auto max-w-6xl px-6 py-8 space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-6">
             <div>
-              <h1 className="text-2xl font-extrabold text-white sm:text-3xl">
+              <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
                 {isSolo ? 'Solo Review Setup' : 'Multiplayer Room Lobby'}
               </h1>
-              <p className="mt-1 text-sm text-slate-400">
+              <p className="mt-1 text-sm text-slate-500">
                 {isSolo
                   ? 'Set your difficulty bar and choose which topics you want to review.'
                   : 'Changes to difficulty and review topics sync live for everyone in the room.'}
@@ -2168,7 +2175,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleStartMatch}
-              className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-7 py-3.5 text-base font-extrabold text-slate-950 hover:bg-amber-300 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#FACC15] to-[#F59E0B] hover:from-[#FDE047] hover:to-[#FACC15] px-7 py-3.5 text-base font-extrabold text-slate-950 shadow-xs transition-all whitespace-nowrap shrink-0"
             >
               <Play className="h-5 w-5 fill-current" />
               <span>Start Match</span>
@@ -2177,40 +2184,40 @@ export default function App() {
 
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 items-start">
             {!isSolo && roomState && (
-              <aside className="lg:col-span-4 rounded-2xl border border-white/10 bg-[#131C2E] p-6 space-y-5">
-                <div className="rounded-xl border border-white/10 bg-[#0B1120] p-4 text-center">
-                  <span className="block text-xs font-medium text-slate-400">Share Room Code</span>
+              <aside className="lg:col-span-4 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-[0_12px_36px_-12px_rgba(15,23,42,0.08)] space-y-5">
+                <div className="rounded-xl border border-amber-200 bg-[#FFFCF4] p-4 text-center">
+                  <span className="block text-xs font-medium text-slate-500">Share Room Code</span>
                   <div className="mt-2 flex items-center justify-center gap-3">
-                    <span className="font-mono text-4xl font-extrabold tracking-widest text-amber-400">
+                    <span className="font-mono text-4xl font-extrabold tracking-widest text-amber-600">
                       {roomState.roomId}
                     </span>
                     <button
                       type="button"
                       onClick={handleCopyRoomCode}
                       aria-label="Copy room code"
-                      className="rounded-lg border border-white/15 p-2 text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
+                      className="rounded-lg border border-slate-200 bg-white p-2 text-slate-500 hover:bg-slate-50 hover:text-slate-900 transition-colors"
                     >
-                      {copiedCode ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+                      {copiedCode ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
                     </button>
                   </div>
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between text-xs font-semibold text-slate-400 mb-3">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-500 mb-3">
                     <span>Players in Room ({roomState.players.length})</span>
                     <span>+1 right / −1 wrong</span>
                   </div>
-                  <div className="divide-y divide-white/10">
+                  <div className="divide-y divide-slate-200">
                     {roomState.players.map((p) => {
                       const isMe = isCurrentPlayer(p);
                       return (
                         <div key={p.clientId || p.id} className="flex items-center justify-between py-2.5 text-sm">
-                          <span className="font-bold text-white truncate">
+                          <span className="font-bold text-slate-900 truncate">
                             {p.name} {isMe ? '(You)' : ''}
                           </span>
                           <span
                             className={`text-xs font-semibold shrink-0 ${
-                              p.connected === false ? 'text-amber-400' : 'text-emerald-400'
+                              p.connected === false ? 'text-amber-600' : 'text-emerald-600'
                             }`}
                           >
                             {p.connected === false
@@ -2224,8 +2231,8 @@ export default function App() {
                     })}
                   </div>
                   {roomState.players.length < 2 && (
-                    <p className="mt-3 text-xs text-slate-400">
-                      Waiting for another player to join with code <span className="font-mono font-bold text-white">{roomState.roomId}</span>, or start now to play solo.
+                    <p className="mt-3 text-xs text-slate-500">
+                      Waiting for another player to join with code <span className="font-mono font-bold text-slate-900">{roomState.roomId}</span>, or start now to play solo.
                     </p>
                   )}
                 </div>
@@ -2254,9 +2261,9 @@ export default function App() {
       {screen === 'playing' && (
         <main className="mx-auto max-w-4xl px-6 py-8 space-y-6">
           {/* HUD & Difficulty Indicator */}
-          <div className="flex flex-wrap items-center justify-between gap-4 text-xs font-medium text-slate-400">
+          <div className="flex flex-wrap items-center justify-between gap-4 text-xs font-medium text-slate-600">
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="font-mono font-bold text-white tabular-nums">
+              <span className="font-mono font-bold text-slate-900 tabular-nums">
                 Q{questionNumber}
               </span>
               <span aria-hidden="true">·</span>
@@ -2277,9 +2284,9 @@ export default function App() {
                                 : activeSettings.level >= 7
                                   ? 'bg-orange-500'
                                   : activeSettings.level >= 4
-                                    ? 'bg-amber-400'
-                                    : 'bg-emerald-400'
-                          : 'bg-white/15'
+                                    ? 'bg-[#FACC15]'
+                                    : 'bg-emerald-500'
+                          : 'bg-slate-200'
                       }`}
                     />
                   ))}
@@ -2297,6 +2304,8 @@ export default function App() {
               <MatchCountdown
                 endsAt={endsAt}
                 suffix="s remaining"
+                normalClassName="text-amber-600"
+                urgentClassName="text-rose-600"
                 playTicks
                 onExpire={handleTimerExpire}
               />
@@ -2311,74 +2320,74 @@ export default function App() {
                 return (
                   <div
                     key={p.clientId || p.id}
-                    className={`rounded-xl border p-4 ${
+                    className={`rounded-2xl border p-4 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.08)] ${
                       isMe
-                        ? 'border-amber-400/50 bg-amber-400/10'
-                        : 'border-white/10 bg-[#131C2E]'
+                        ? 'border-amber-300 bg-[#FFFCF4]'
+                        : 'border-slate-200/90 bg-white'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="truncate text-sm font-bold text-white">
+                      <div className="truncate text-sm font-bold text-slate-900">
                         {p.name} {isMe ? '(You)' : ''}
                       </div>
                       {p.connected === false && (
-                        <span className="text-[10px] font-semibold text-amber-400 shrink-0">
+                        <span className="text-[10px] font-semibold text-amber-600 shrink-0">
                           reconnecting
                         </span>
                       )}
                     </div>
-                    <div className="mt-2 font-mono text-3xl font-extrabold text-amber-400 tabular-nums">
+                    <div className="mt-2 font-mono text-3xl font-extrabold text-amber-600 tabular-nums">
                       {p.score}{' '}
-                      <span className="text-xs font-semibold text-slate-400">
+                      <span className="text-xs font-semibold text-slate-500">
                         {Math.abs(p.score) === 1 ? 'pt' : 'pts'}
                       </span>
                     </div>
-                    <div className="mt-1 flex items-center gap-2 font-mono text-xs text-slate-400 tabular-nums">
-                      <span className="text-emerald-400">{p.correctCount} right</span>
+                    <div className="mt-1 flex items-center gap-2 font-mono text-xs text-slate-500 tabular-nums">
+                      <span className="text-emerald-600">{p.correctCount} right</span>
                       <span aria-hidden="true">·</span>
-                      <span className="text-rose-400">{p.wrongCount} wrong</span>
+                      <span className="text-rose-600">{p.wrongCount} wrong</span>
                     </div>
                   </div>
                 );
               })}
             </div>
           ) : (
-            <div className="rounded-xl border border-white/10 bg-[#131C2E] p-5">
-              <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-3">
-                <div className="text-base font-extrabold text-white truncate">
+            <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_10px_30px_-12px_rgba(15,23,42,0.08)]">
+              <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-3">
+                <div className="text-base font-extrabold text-slate-900 truncate">
                   {effectivePlayerName || 'Guest'}
                 </div>
                 <div className="font-mono text-xl font-extrabold tabular-nums">
                   <MatchCountdown
                     endsAt={endsAt}
                     suffix="s"
-                    normalClassName="text-white"
-                    urgentClassName="text-rose-400"
+                    normalClassName="text-slate-900"
+                    urgentClassName="text-rose-600"
                   />
                 </div>
               </div>
               <div className="mt-3 grid grid-cols-4 gap-4 text-center">
                 <div>
-                  <div className="text-xs text-slate-400">Points</div>
-                  <div className="mt-0.5 font-mono text-2xl font-extrabold text-amber-400 tabular-nums">
+                  <div className="text-xs text-slate-500">Points</div>
+                  <div className="mt-0.5 font-mono text-2xl font-extrabold text-amber-600 tabular-nums">
                     {myScore}
                   </div>
                 </div>
                 <div>
-                  <div className="text-xs text-slate-400">Correct</div>
-                  <div className="mt-0.5 font-mono text-2xl font-extrabold text-emerald-400 tabular-nums">
+                  <div className="text-xs text-slate-500">Correct</div>
+                  <div className="mt-0.5 font-mono text-2xl font-extrabold text-emerald-600 tabular-nums">
                     {correctCount}
                   </div>
                 </div>
                 <div>
-                  <div className="text-xs text-slate-400">Wrong</div>
-                  <div className="mt-0.5 font-mono text-2xl font-extrabold text-rose-400 tabular-nums">
+                  <div className="text-xs text-slate-500">Wrong</div>
+                  <div className="mt-0.5 font-mono text-2xl font-extrabold text-rose-600 tabular-nums">
                     {wrongCount}
                   </div>
                 </div>
                 <div>
-                  <div className="text-xs text-slate-400">Streak</div>
-                  <div className="mt-0.5 font-mono text-2xl font-extrabold text-sky-400 tabular-nums">
+                  <div className="text-xs text-slate-500">Streak</div>
+                  <div className="mt-0.5 font-mono text-2xl font-extrabold text-sky-600 tabular-nums">
                     {streak}
                   </div>
                 </div>
@@ -2420,14 +2429,14 @@ export default function App() {
       {/* GAME OVER & REVIEW SCREEN */}
       {screen === 'gameover' && (
         <main className="mx-auto max-w-5xl px-6 py-10 space-y-8">
-          <section className="rounded-2xl border border-white/10 bg-[#131C2E] p-8 text-center">
-            <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-400/30 bg-amber-400/15 text-amber-400">
+          <section className="rounded-2xl border border-slate-200/90 bg-white p-8 text-center shadow-[0_12px_36px_-12px_rgba(15,23,42,0.08)]">
+            <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-200 bg-amber-50 text-amber-600">
               <Trophy className="h-7 w-7" />
             </div>
 
             {!isSolo && sortedRoomPlayers.length > 0 ? (
               <>
-                <h1 className="mt-4 text-3xl font-extrabold text-white sm:text-4xl">
+                <h1 className="mt-4 text-3xl font-extrabold text-slate-900 sm:text-4xl">
                   {sortedRoomPlayers.length > 1 &&
                   sortedRoomPlayers[0].score === sortedRoomPlayers[1].score
                     ? "It's a Tie!"
@@ -2441,17 +2450,17 @@ export default function App() {
                         key={p.clientId || p.id}
                         className={`rounded-xl border p-4 text-left ${
                           isMe
-                            ? 'border-amber-400/50 bg-amber-400/10'
-                            : 'border-white/10 bg-[#0B1120]'
+                            ? 'border-amber-300 bg-[#FFFCF4]'
+                            : 'border-slate-200 bg-[#F8FAFC]'
                         }`}
                       >
-                        <div className="text-xs font-bold text-slate-400 truncate">
+                        <div className="text-xs font-bold text-slate-500 truncate">
                           #{idx + 1} · {p.name} {isMe ? '(You)' : ''}
                         </div>
-                        <div className="mt-1 font-mono text-2xl font-extrabold text-amber-400 tabular-nums">
+                        <div className="mt-1 font-mono text-2xl font-extrabold text-amber-600 tabular-nums">
                           {p.score} {Math.abs(p.score) === 1 ? 'pt' : 'pts'}
                         </div>
-                        <div className="mt-0.5 text-xs text-slate-400 tabular-nums">
+                        <div className="mt-0.5 text-xs text-slate-500 tabular-nums">
                           {p.correctCount} right · {p.wrongCount} wrong
                         </div>
                       </div>
@@ -2461,17 +2470,17 @@ export default function App() {
               </>
             ) : (
               <>
-                <h1 className="mt-4 text-3xl font-extrabold text-white sm:text-4xl">
+                <h1 className="mt-4 text-3xl font-extrabold text-slate-900 sm:text-4xl">
                   Round Complete
                 </h1>
-                <div className="mx-auto mt-5 max-w-xs rounded-xl border border-white/10 bg-[#0B1120] p-4">
-                  <div className="text-sm font-bold text-white truncate">
+                <div className="mx-auto mt-5 max-w-xs rounded-xl border border-slate-200 bg-[#F8FAFC] p-4">
+                  <div className="text-sm font-bold text-slate-900 truncate">
                     {effectivePlayerName || 'Guest'}
                   </div>
-                  <div className="mt-1.5 font-mono text-3xl font-extrabold text-amber-400 tabular-nums">
+                  <div className="mt-1.5 font-mono text-3xl font-extrabold text-amber-600 tabular-nums">
                     {myScore} {Math.abs(myScore) === 1 ? 'pt' : 'pts'}
                   </div>
-                  <div className="mt-1 text-xs text-slate-400 tabular-nums">
+                  <div className="mt-1 text-xs text-slate-500 tabular-nums">
                     {correctCount} right · {wrongCount} wrong · {activeSettings.durationSec}s
                   </div>
                 </div>
@@ -2482,7 +2491,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleStartMatch}
-                className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-6 py-3 text-sm font-extrabold text-slate-950 hover:bg-amber-300 transition-colors"
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#FACC15] to-[#F59E0B] hover:from-[#FDE047] hover:to-[#FACC15] px-6 py-3 text-sm font-extrabold text-slate-950 shadow-xs transition-all"
               >
                 <RotateCcw className="h-4 w-4" />
                 <span>Play Again</span>
@@ -2491,7 +2500,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setScreen('stats')}
-                  className="inline-flex items-center gap-2 rounded-xl border border-amber-400/40 bg-amber-400/10 px-6 py-3 text-sm font-bold text-amber-300 hover:bg-amber-400/20 transition-colors"
+                  className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-6 py-3 text-sm font-bold text-amber-800 hover:bg-amber-100 transition-colors"
                 >
                   <BarChart3 className="h-4 w-4" />
                   <span>My Stats &amp; Personal Set</span>
@@ -2500,7 +2509,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => openAuthModal('login')}
-                  className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-[#0B1120] px-6 py-3 text-sm font-bold text-slate-200 hover:bg-white/10 transition-colors"
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-6 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50 transition-colors"
                 >
                   <LogIn className="h-4 w-4" />
                   <span>Log In / Sign In to Save Stats</span>
@@ -2509,7 +2518,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleReturnToWaiting}
-                className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-[#0B1120] px-6 py-3 text-sm font-bold text-white hover:bg-white/10 transition-colors"
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-6 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50 transition-colors"
               >
                 <SlidersHorizontal className="h-4 w-4" />
                 <span>Change Difficulty &amp; Review Topics</span>
@@ -2517,7 +2526,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleLeaveToLobby}
-                className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-[#0B1120] px-6 py-3 text-sm font-bold text-white hover:bg-white/10 transition-colors"
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-6 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50 transition-colors"
               >
                 <Home className="h-4 w-4" />
                 <span>Home</span>

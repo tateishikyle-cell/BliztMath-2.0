@@ -572,15 +572,15 @@ export function AdminAccountsManager({
   return (
     <section
       id="admin-accounts-manager"
-      className="rounded-2xl border border-amber-400/40 bg-[#131C2E] p-6 space-y-5"
+      className="rounded-2xl border border-amber-200 bg-white p-6 shadow-[0_12px_36px_-12px_rgba(15,23,42,0.08)] space-y-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-400">
+          <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-600">
             <Users className="h-4 w-4" />
             <span>All Accounts Manager ({accounts.length})</span>
           </div>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-xs text-slate-500">
             View, edit usernames, reset passwords, grant or remove Admin Mode, adjust any stats or match history, force sign out, or delete any account.
           </p>
         </div>
@@ -589,7 +589,7 @@ export function AdminAccountsManager({
           <button
             type="button"
             onClick={() => setShowCreateForm((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-amber-300 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#FACC15] px-3 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-[#FDE047] transition-colors shadow-xs"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>{showCreateForm ? 'Close New Account' : 'Create Account'}</span>
@@ -598,7 +598,7 @@ export function AdminAccountsManager({
             type="button"
             disabled={loading}
             onClick={fetchAccounts}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#0B1120] px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/10 disabled:opacity-60 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60 transition-colors"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
@@ -610,8 +610,8 @@ export function AdminAccountsManager({
         <div
           className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
             statusMsg.type === 'success'
-              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-              : 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : 'border-rose-200 bg-rose-50 text-rose-700'
           }`}
         >
           {statusMsg.text}
@@ -621,10 +621,10 @@ export function AdminAccountsManager({
       {showCreateForm && (
         <form
           onSubmit={handleCreateAccount}
-          className="rounded-xl border border-white/15 bg-[#0B1120] p-4 grid grid-cols-1 gap-3 sm:grid-cols-12 items-end"
+          className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 grid grid-cols-1 gap-3 sm:grid-cols-12 items-end"
         >
           <label className="sm:col-span-4 space-y-1">
-            <span className="block text-[11px] font-semibold text-slate-300">Username</span>
+            <span className="block text-[11px] font-semibold text-slate-700">Username</span>
             <input
               type="text"
               maxLength={20}
@@ -632,11 +632,11 @@ export function AdminAccountsManager({
               value={newUsername}
               onChange={(e) => setNewUsername(e.target.value)}
               placeholder="3–20 characters"
-              className="w-full rounded-lg border border-white/15 bg-[#131C2E] px-3 py-2 text-xs font-semibold text-white focus:border-amber-400 focus:outline-none"
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900 focus:border-amber-400 focus:outline-none"
             />
           </label>
           <label className="sm:col-span-4 space-y-1">
-            <span className="block text-[11px] font-semibold text-slate-300">Password</span>
+            <span className="block text-[11px] font-semibold text-slate-700">Password</span>
             <input
               type="password"
               maxLength={128}
@@ -644,22 +644,22 @@ export function AdminAccountsManager({
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder="At least 6 characters"
-              className="w-full rounded-lg border border-white/15 bg-[#131C2E] px-3 py-2 text-xs font-semibold text-white focus:border-amber-400 focus:outline-none"
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900 focus:border-amber-400 focus:outline-none"
             />
           </label>
-          <label className="sm:col-span-2 flex items-center gap-2 py-2 text-xs font-semibold text-slate-200 cursor-pointer">
+          <label className="sm:col-span-2 flex items-center gap-2 py-2 text-xs font-semibold text-slate-700 cursor-pointer">
             <input
               type="checkbox"
               checked={newIsAdmin}
               onChange={(e) => setNewIsAdmin(e.target.checked)}
-              className="accent-amber-400 h-4 w-4"
+              className="accent-amber-500 h-4 w-4"
             />
             <span>Admin</span>
           </label>
           <button
             type="submit"
             disabled={busy}
-            className="sm:col-span-2 rounded-lg bg-sky-500 px-3 py-2 text-xs font-extrabold text-slate-950 hover:bg-sky-400 disabled:opacity-60"
+            className="sm:col-span-2 rounded-lg bg-sky-500 px-3 py-2 text-xs font-extrabold text-white hover:bg-sky-600 disabled:opacity-60 shadow-2xs"
           >
             Create
           </button>
@@ -667,29 +667,29 @@ export function AdminAccountsManager({
       )}
 
       <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
         <input
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Search accounts by username..."
-          className="w-full rounded-xl border border-white/15 bg-[#0B1120] py-2.5 pl-9 pr-4 text-xs font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+          className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] py-2.5 pl-9 pr-4 text-xs font-semibold text-slate-900 placeholder-slate-400 focus:border-amber-400 focus:bg-white focus:outline-none"
         />
       </div>
 
       {/* Separate Banned Devices Registry */}
-      <div className="rounded-xl border border-white/10 bg-[#0B1120] p-4 space-y-3">
+      <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-rose-300">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-orange-600">
               <MonitorOff className="h-3.5 w-3.5" />
               <span>Banned Devices ({bannedDevices.length})</span>
             </div>
-            <p className="mt-0.5 text-[11px] text-slate-400">
+            <p className="mt-0.5 text-[11px] text-slate-500">
               Device bans and account bans are completely separate: banning a device locks that browser/device even as a guest, without banning the account. Banning an account blocks only that account.
             </p>
           </div>
-          <span className="font-mono text-[11px] text-slate-400">
+          <span className="font-mono text-[11px] text-slate-500">
             This Device: {myDeviceId.slice(0, 12)}…
           </span>
         </div>
@@ -701,7 +701,7 @@ export function AdminAccountsManager({
             value={manualDeviceId}
             onChange={(e) => setManualDeviceId(e.target.value)}
             placeholder="Paste device ID to ban (8–80 chars)"
-            className="sm:col-span-5 rounded-lg border border-white/15 bg-[#131C2E] px-3 py-2 font-mono text-xs font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+            className="sm:col-span-5 rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs font-semibold text-slate-900 placeholder-slate-400 focus:border-amber-400 focus:outline-none"
           />
           <input
             type="text"
@@ -709,12 +709,12 @@ export function AdminAccountsManager({
             value={manualDeviceReason}
             onChange={(e) => setManualDeviceReason(e.target.value)}
             placeholder="Optional reason"
-            className="sm:col-span-4 rounded-lg border border-white/15 bg-[#131C2E] px-3 py-2 text-xs font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+            className="sm:col-span-4 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900 placeholder-slate-400 focus:border-amber-400 focus:outline-none"
           />
           <button
             type="submit"
             disabled={busy || !manualDeviceId.trim()}
-            className="sm:col-span-3 inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/25 disabled:opacity-50"
+            className="sm:col-span-3 inline-flex items-center justify-center gap-1.5 rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-bold text-orange-700 hover:bg-orange-100 disabled:opacity-50"
           >
             <Ban className="h-3.5 w-3.5" />
             <span>Ban Device ID</span>
@@ -722,22 +722,22 @@ export function AdminAccountsManager({
         </form>
 
         {bannedDevices.length > 0 ? (
-          <div className="divide-y divide-white/10 rounded-lg border border-white/10 bg-[#131C2E]">
+          <div className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
             {bannedDevices.map((rec) => (
               <div
                 key={rec.deviceId}
                 className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs"
               >
                 <div className="min-w-0">
-                  <div className="font-mono font-bold text-white truncate">
+                  <div className="font-mono font-bold text-slate-900 truncate">
                     {rec.deviceId}
                     {rec.lastUsername && (
-                      <span className="ml-2 font-sans text-slate-300">
+                      <span className="ml-2 font-sans text-slate-600">
                         · last user: {rec.lastUsername}
                       </span>
                     )}
                   </div>
-                  <div className="mt-0.5 text-[11px] text-slate-400">
+                  <div className="mt-0.5 text-[11px] text-slate-500">
                     {rec.reason ? `${rec.reason} · ` : ''}
                     Banned {new Date(rec.bannedAt).toLocaleString()}
                   </div>
@@ -746,7 +746,7 @@ export function AdminAccountsManager({
                   type="button"
                   disabled={busy}
                   onClick={() => handleToggleDeviceBan(rec.deviceId, false)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-60 whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100 disabled:opacity-60 whitespace-nowrap shrink-0"
                 >
                   <MonitorCheck className="h-3.5 w-3.5" />
                   <span>Unban Device</span>
@@ -760,15 +760,15 @@ export function AdminAccountsManager({
       </div>
 
       {loading && accounts.length === 0 ? (
-        <div className="rounded-xl border border-white/10 bg-[#0B1120] p-4 text-xs text-slate-400">
+        <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 text-xs text-slate-500">
           Loading accounts…
         </div>
       ) : filteredAccounts.length === 0 ? (
-        <div className="rounded-xl border border-white/10 bg-[#0B1120] p-4 text-xs text-slate-400">
+        <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 text-xs text-slate-500">
           No matching accounts found.
         </div>
       ) : (
-        <div className="divide-y divide-white/10 rounded-xl border border-white/10 bg-[#0B1120]">
+        <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-[#F8FAFC]">
           {filteredAccounts.map((acc) => {
             const isSelected = selectedId === acc.id;
             const isSelf = acc.id === currentUser.id;
@@ -780,30 +780,30 @@ export function AdminAccountsManager({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2 text-sm">
-                      <span className="font-bold text-white truncate">{acc.username}</span>
+                      <span className="font-bold text-slate-900 truncate">{acc.username}</span>
                       {isSelf && (
-                        <span className="text-xs font-semibold text-sky-400">(You)</span>
+                        <span className="text-xs font-semibold text-sky-600">(You)</span>
                       )}
                       {acc.isAdmin && (
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-300">
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-600">
                           <ShieldCheck className="h-3.5 w-3.5" />
                           <span>Admin</span>
                         </span>
                       )}
                       {acc.banned && (
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-400">
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-600">
                           <UserX className="h-3.5 w-3.5" />
                           <span>Account Banned</span>
                         </span>
                       )}
                       {isLastDevBanned && (
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-orange-300">
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-orange-600">
                           <MonitorOff className="h-3.5 w-3.5" />
                           <span>Device Banned</span>
                         </span>
                       )}
                     </div>
-                    <div className="mt-0.5 font-mono text-xs text-slate-400 tabular-nums">
+                    <div className="mt-0.5 font-mono text-xs text-slate-500 tabular-nums">
                       {acc.stats.totalCorrect} right · {acc.stats.totalWrong} wrong ·{' '}
                       {acc.stats.matchesPlayed} matches · best {acc.stats.bestScore} pts
                       {lastDev ? ` · device ${lastDev.slice(0, 10)}…` : ''}
@@ -816,8 +816,8 @@ export function AdminAccountsManager({
                       onClick={() => handleSelectAccount(acc)}
                       className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
                         isSelected
-                          ? 'bg-amber-400 text-slate-950'
-                          : 'border border-white/15 bg-[#131C2E] text-white hover:bg-white/10'
+                          ? 'bg-[#FACC15] text-slate-950 shadow-2xs'
+                          : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                       }`}
                     >
                       <UserCog className="h-3.5 w-3.5" />
@@ -832,8 +832,8 @@ export function AdminAccountsManager({
                           onClick={() => handleToggleAccountBan(acc, !acc.banned)}
                           className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors disabled:opacity-60 whitespace-nowrap ${
                             acc.banned
-                              ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-                              : 'border border-rose-500/40 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25'
+                              ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                              : 'border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
                           }`}
                         >
                           {acc.banned ? (
@@ -853,8 +853,8 @@ export function AdminAccountsManager({
                             }
                             className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors disabled:opacity-60 whitespace-nowrap ${
                               isLastDevBanned
-                                ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-                                : 'border border-orange-500/40 bg-orange-500/15 text-orange-300 hover:bg-orange-500/25'
+                                ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                : 'border border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100'
                             }`}
                           >
                             {isLastDevBanned ? (
@@ -871,7 +871,7 @@ export function AdminAccountsManager({
                           disabled={busy}
                           onClick={() => handleRevokeSessions(acc)}
                           title="Force sign out all sessions"
-                          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#131C2E] px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:text-white disabled:opacity-60"
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 disabled:opacity-60"
                         >
                           <LogOut className="h-3.5 w-3.5" />
                           <span>Sign Out</span>
@@ -883,14 +883,14 @@ export function AdminAccountsManager({
                               type="button"
                               disabled={busy}
                               onClick={() => handleDeleteAccount(acc)}
-                              className="rounded-lg bg-rose-500 px-2.5 py-1.5 text-xs font-extrabold text-white hover:bg-rose-400"
+                              className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-extrabold text-white hover:bg-rose-700"
                             >
                               Confirm Delete
                             </button>
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(null)}
-                              className="rounded-lg border border-white/15 px-2 py-1.5 text-xs text-slate-300"
+                              className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-600"
                             >
                               Cancel
                             </button>
@@ -901,7 +901,7 @@ export function AdminAccountsManager({
                             disabled={busy}
                             onClick={() => setConfirmDeleteId(acc.id)}
                             aria-label={`Delete ${acc.username}`}
-                            className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-60"
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-100 disabled:opacity-60"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -914,12 +914,12 @@ export function AdminAccountsManager({
                 {isSelected && selectedAccount && (
                   <form
                     onSubmit={handleSaveAccount}
-                    className="mt-4 border-t border-white/10 pt-4 space-y-4"
+                    className="mt-4 border-t border-slate-200 pt-4 space-y-4"
                   >
                     {/* Identity, Password & Role */}
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 items-end">
                       <label className="space-y-1">
-                        <span className="block text-[11px] font-semibold text-slate-300">
+                        <span className="block text-[11px] font-semibold text-slate-700">
                           Username
                         </span>
                         <input
@@ -928,12 +928,12 @@ export function AdminAccountsManager({
                           required
                           value={usernameDraft}
                           onChange={(e) => setUsernameDraft(e.target.value)}
-                          className="w-full rounded-lg border border-white/15 bg-[#131C2E] px-3 py-2 text-xs font-bold text-white focus:border-amber-400 focus:outline-none"
+                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-900 focus:border-amber-400 focus:outline-none"
                         />
                       </label>
 
                       <label className="space-y-1">
-                        <span className="block text-[11px] font-semibold text-slate-300">
+                        <span className="block text-[11px] font-semibold text-slate-700">
                           Set New Password (optional)
                         </span>
                         <input
@@ -942,19 +942,19 @@ export function AdminAccountsManager({
                           value={passwordDraft}
                           onChange={(e) => setPasswordDraft(e.target.value)}
                           placeholder="Leave blank to keep current"
-                          className="w-full rounded-lg border border-white/15 bg-[#131C2E] px-3 py-2 text-xs font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900 placeholder-slate-400 focus:border-amber-400 focus:outline-none"
                         />
                       </label>
 
-                      <div className="flex items-center justify-between gap-2 rounded-lg border border-white/15 bg-[#131C2E] px-3 py-2">
-                        <span className="text-xs font-semibold text-slate-200">Admin Powers</span>
+                      <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
+                        <span className="text-xs font-semibold text-slate-700">Admin Powers</span>
                         <button
                           type="button"
                           onClick={() => setIsAdminDraft((prev) => !prev)}
                           className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-bold transition-colors ${
                             isAdminDraft
-                              ? 'bg-amber-400 text-slate-950'
-                              : 'border border-white/15 bg-[#0B1120] text-slate-300'
+                              ? 'bg-[#FACC15] text-slate-950'
+                              : 'border border-slate-200 bg-[#F8FAFC] text-slate-600'
                           }`}
                         >
                           {isAdminDraft ? (
@@ -973,9 +973,9 @@ export function AdminAccountsManager({
                     </div>
 
                     {/* Separate Account Ban & Known Devices Panel */}
-                    <div className="rounded-xl border border-white/10 bg-[#131C2E] p-3.5 space-y-3">
+                    <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-200">
+                        <span className="text-xs font-bold text-slate-800">
                           Account Ban &amp; Known Devices (Independent Controls)
                         </span>
                         <input
@@ -984,18 +984,18 @@ export function AdminAccountsManager({
                           value={banReasonDraft}
                           onChange={(e) => setBanReasonDraft(e.target.value)}
                           placeholder="Optional ban reason..."
-                          className="w-full sm:w-64 rounded-lg border border-white/15 bg-[#0B1120] px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+                          className="w-full sm:w-64 rounded-lg border border-slate-200 bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:border-amber-400 focus:bg-white focus:outline-none"
                         />
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2.5 text-xs">
                         <div>
-                          <span className="font-semibold text-white">Account Status: </span>
-                          <span className={acc.banned ? 'font-bold text-rose-400' : 'font-bold text-emerald-400'}>
+                          <span className="font-semibold text-slate-900">Account Status: </span>
+                          <span className={acc.banned ? 'font-bold text-rose-600' : 'font-bold text-emerald-600'}>
                             {acc.banned ? 'Banned' : 'Active'}
                           </span>
                           {acc.banned && acc.banReason && (
-                            <span className="ml-2 text-slate-400">({acc.banReason})</span>
+                            <span className="ml-2 text-slate-500">({acc.banReason})</span>
                           )}
                         </div>
                         {!isSelf ? (
@@ -1005,8 +1005,8 @@ export function AdminAccountsManager({
                             onClick={() => handleToggleAccountBan(acc, !acc.banned, banReasonDraft)}
                             className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors disabled:opacity-60 ${
                               acc.banned
-                                ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
-                                : 'border border-rose-500/40 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25'
+                                ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                                : 'border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
                             }`}
                           >
                             {acc.banned ? (
@@ -1017,14 +1017,14 @@ export function AdminAccountsManager({
                             <span>{acc.banned ? 'Unban Account' : 'Ban Account Only'}</span>
                           </button>
                         ) : (
-                          <span className="text-[11px] text-slate-400">
+                          <span className="text-[11px] text-slate-500">
                             Cannot ban your own account
                           </span>
                         )}
                       </div>
 
-                      <div className="border-t border-white/10 pt-2.5 space-y-1.5">
-                        <div className="text-[11px] font-semibold text-slate-300">
+                      <div className="border-t border-slate-200 pt-2.5 space-y-1.5">
+                        <div className="text-[11px] font-semibold text-slate-600">
                           Known Devices ({acc.knownDevices?.length ?? (acc.lastDeviceId ? 1 : 0)})
                         </div>
                         {(() => {
@@ -1049,23 +1049,23 @@ export function AdminAccountsManager({
                                 return (
                                   <div
                                     key={devId}
-                                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#0B1120] px-2.5 py-2 text-xs"
+                                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-[#F8FAFC] px-2.5 py-2 text-xs"
                                   >
-                                    <div className="min-w-0 font-mono text-[11px] text-slate-200 truncate">
+                                    <div className="min-w-0 font-mono text-[11px] text-slate-700 truncate">
                                       <span>{devId}</span>
                                       {devId === acc.lastDeviceId && (
-                                        <span className="ml-2 font-sans text-amber-300">
+                                        <span className="ml-2 font-sans text-amber-600">
                                           · Last Used
                                         </span>
                                       )}
                                       {isMine && (
-                                        <span className="ml-2 font-sans text-sky-400">
+                                        <span className="ml-2 font-sans text-sky-600">
                                           · Current Admin Device
                                         </span>
                                       )}
                                       <span
                                         className={`ml-2 font-sans font-bold ${
-                                          devBanned ? 'text-orange-400' : 'text-emerald-400'
+                                          devBanned ? 'text-orange-600' : 'text-emerald-600'
                                         }`}
                                       >
                                         · {devBanned ? 'Device Banned' : 'Allowed'}
@@ -1085,8 +1085,8 @@ export function AdminAccountsManager({
                                         }
                                         className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold transition-colors disabled:opacity-60 whitespace-nowrap ${
                                           devBanned
-                                            ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
-                                            : 'border border-orange-500/40 bg-orange-500/15 text-orange-300 hover:bg-orange-500/25'
+                                            ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                                            : 'border border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100'
                                         }`}
                                       >
                                         {devBanned ? (
@@ -1122,7 +1122,7 @@ export function AdminAccountsManager({
                         ] as const
                       ).map(([field, label, stepVal]) => (
                         <label key={field} className="space-y-1">
-                          <span className="block text-[11px] font-medium text-slate-400">{label}</span>
+                          <span className="block text-[11px] font-medium text-slate-600">{label}</span>
                           <input
                             type="number"
                             min={0}
@@ -1132,7 +1132,7 @@ export function AdminAccountsManager({
                               const val = e.target.value;
                               setStatsDraft((prev) => ({ ...prev, [field]: val }));
                             }}
-                            className="w-full rounded-lg border border-white/15 bg-[#131C2E] px-2.5 py-1.5 font-mono text-xs font-bold text-white focus:border-amber-400 focus:outline-none"
+                            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs font-bold text-slate-900 focus:border-amber-400 focus:outline-none"
                           />
                         </label>
                       ))}
@@ -1141,22 +1141,22 @@ export function AdminAccountsManager({
                     {/* Topic Breakdown */}
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-300">
+                        <span className="text-xs font-bold text-slate-700">
                           Per-Topic Stats for {acc.username}
                         </span>
                         <button
                           type="button"
                           onClick={handleSyncTotalsFromTopics}
-                          className="rounded-lg border border-amber-400/35 bg-amber-400/10 px-2.5 py-1 text-[11px] font-bold text-amber-300 hover:bg-amber-400/20"
+                          className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100"
                         >
                           Sync Totals from Topics
                         </button>
                       </div>
 
-                      <div className="overflow-x-auto rounded-lg border border-white/10 bg-[#131C2E] p-2.5">
+                      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white p-2.5">
                         <table className="w-full text-left text-xs">
                           <thead>
-                            <tr className="border-b border-white/10 text-slate-400">
+                            <tr className="border-b border-slate-200 text-slate-500">
                               <th className="py-1.5 pr-2 font-semibold">Topic</th>
                               <th className="py-1.5 px-1.5 font-semibold">Correct</th>
                               <th className="py-1.5 px-1.5 font-semibold">Wrong</th>
@@ -1164,12 +1164,12 @@ export function AdminAccountsManager({
                               <th className="py-1.5 pl-1.5 font-semibold">Time (sec)</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-white/10">
+                          <tbody className="divide-y divide-slate-200">
                             {OPERATION_CATALOG.map((op) => {
                               const row = topicDrafts[op.id];
                               return (
                                 <tr key={op.id}>
-                                  <td className="py-1.5 pr-2 font-semibold text-white whitespace-nowrap">
+                                  <td className="py-1.5 pr-2 font-semibold text-slate-900 whitespace-nowrap">
                                     {op.label}
                                   </td>
                                   {(
@@ -1193,7 +1193,7 @@ export function AdminAccountsManager({
                                             [op.id]: { ...prev[op.id], [sub]: v },
                                           }));
                                         }}
-                                        className="w-20 rounded border border-white/15 bg-[#0B1120] px-2 py-1 font-mono text-xs font-bold text-white"
+                                        className="w-20 rounded border border-slate-200 bg-[#F8FAFC] px-2 py-1 font-mono text-xs font-bold text-slate-900"
                                       />
                                     </td>
                                   ))}
@@ -1206,16 +1206,16 @@ export function AdminAccountsManager({
                     </div>
 
                     {/* Match History */}
-                    <div className="rounded-lg border border-white/10 bg-[#131C2E] p-3 space-y-2">
+                    <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-300">
+                        <span className="text-xs font-bold text-slate-700">
                           Match History ({matchDrafts.length})
                         </span>
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
                             onClick={handleAddMatchDraft}
-                            className="inline-flex items-center gap-1 rounded border border-white/15 bg-[#0B1120] px-2 py-1 text-[11px] font-semibold text-white hover:bg-white/10"
+                            className="inline-flex items-center gap-1 rounded border border-slate-200 bg-[#F8FAFC] px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
                           >
                             <Plus className="h-3 w-3" />
                             <span>Add Match</span>
@@ -1224,7 +1224,7 @@ export function AdminAccountsManager({
                             <button
                               type="button"
                               onClick={() => setMatchDrafts([])}
-                              className="rounded border border-rose-500/35 bg-rose-500/10 px-2 py-1 text-[11px] font-semibold text-rose-300"
+                              className="rounded border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700"
                             >
                               Clear
                             </button>
@@ -1237,7 +1237,7 @@ export function AdminAccountsManager({
                           {matchDrafts.map((m, idx) => (
                             <div
                               key={m.id}
-                              className="grid grid-cols-2 gap-1.5 rounded border border-white/10 bg-[#0B1120] p-2 sm:grid-cols-8 items-end"
+                              className="grid grid-cols-2 gap-1.5 rounded border border-slate-200 bg-[#F8FAFC] p-2 sm:grid-cols-8 items-end"
                             >
                               <select
                                 value={m.mode}
@@ -1249,7 +1249,7 @@ export function AdminAccountsManager({
                                     )
                                   );
                                 }}
-                                className="sm:col-span-2 rounded border border-white/15 bg-[#131C2E] px-2 py-1 text-xs font-semibold text-white"
+                                className="sm:col-span-2 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-900"
                               >
                                 <option value="multiplayer">Online</option>
                                 <option value="solo">Solo</option>
@@ -1265,7 +1265,7 @@ export function AdminAccountsManager({
                                 ] as const
                               ).map(([field, label, minVal]) => (
                                 <label key={field} className="space-y-0.5">
-                                  <span className="block text-[10px] text-slate-400">{label}</span>
+                                  <span className="block text-[10px] text-slate-500">{label}</span>
                                   <input
                                     type="number"
                                     min={minVal}
@@ -1278,7 +1278,7 @@ export function AdminAccountsManager({
                                         )
                                       );
                                     }}
-                                    className="w-full rounded border border-white/15 bg-[#131C2E] px-1.5 py-1 font-mono text-xs font-bold text-white"
+                                    className="w-full rounded border border-slate-200 bg-white px-1.5 py-1 font-mono text-xs font-bold text-slate-900"
                                   />
                                 </label>
                               ))}
@@ -1287,7 +1287,7 @@ export function AdminAccountsManager({
                                 onClick={() =>
                                   setMatchDrafts((prev) => prev.filter((_, i) => i !== idx))
                                 }
-                                className="inline-flex items-center justify-center rounded border border-white/10 py-1 text-rose-400 hover:bg-rose-500/15"
+                                className="inline-flex items-center justify-center rounded border border-slate-200 bg-white py-1 text-rose-600 hover:bg-rose-50"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>
@@ -1302,7 +1302,7 @@ export function AdminAccountsManager({
                         type="button"
                         disabled={busy}
                         onClick={handleResetTargetStats}
-                        className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/20 disabled:opacity-60"
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
                         <span>Reset Account Stats</span>
@@ -1311,7 +1311,7 @@ export function AdminAccountsManager({
                       <button
                         type="submit"
                         disabled={busy}
-                        className="rounded-lg bg-amber-400 px-5 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-300 disabled:opacity-60"
+                        className="rounded-lg bg-[#FACC15] px-5 py-2 text-xs font-extrabold text-slate-950 hover:bg-[#FDE047] disabled:opacity-60 shadow-xs"
                       >
                         {busy ? 'Saving…' : `Save ${acc.username}`}
                       </button>

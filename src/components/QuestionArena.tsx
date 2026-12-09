@@ -130,19 +130,19 @@ export const QuestionArena = memo(function QuestionArena({
 
   const borderAccent =
     lastResult?.type === 'correct'
-      ? 'border-emerald-500/35'
+      ? 'border-emerald-300'
       : lastResult?.type === 'wrong'
-        ? 'border-rose-500/35'
-        : 'border-white/10';
+        ? 'border-rose-300'
+        : 'border-slate-200/90';
 
   if (isStopped) {
     return (
-      <section className="rounded-2xl border border-rose-500/35 bg-[#131C2E] p-8 sm:p-12 text-center space-y-3">
-        <div className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-rose-500/30 bg-rose-500/10 text-rose-400">
+      <section className="rounded-2xl border border-rose-200 bg-white p-8 sm:p-12 text-center shadow-[0_10px_30px_-12px_rgba(15,23,42,0.08)] space-y-3">
+        <div className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-rose-200 bg-rose-50 text-rose-600">
           <StopCircle className="h-6 w-6" />
         </div>
-        <h2 className="text-xl font-extrabold text-white">Round Stopped</h2>
-        <p className="mx-auto max-w-md text-sm text-slate-400">
+        <h2 className="text-xl font-extrabold text-slate-900">Round Stopped</h2>
+        <p className="mx-auto max-w-md text-sm text-slate-500">
           Your active play for this round has ended. Wait for the round timer to finish to view the final room standings.
         </p>
       </section>
@@ -151,19 +151,19 @@ export const QuestionArena = memo(function QuestionArena({
 
   return (
     <section
-      className={`rounded-2xl border ${borderAccent} bg-[#131C2E] p-6 sm:p-10 text-center transition-colors duration-150`}
+      className={`rounded-2xl border ${borderAccent} bg-white p-6 sm:p-10 text-center shadow-[0_12px_36px_-12px_rgba(15,23,42,0.08)] transition-colors duration-150`}
     >
-      <div className="text-xs font-bold tracking-wider uppercase text-amber-400">
+      <div className="text-xs font-bold tracking-wider uppercase text-amber-600">
         {topicLabel}
       </div>
 
       <div key={question.id} className="animate-question-pop">
         {question.promptType === 'word' ? (
-          <p className="mx-auto mt-4 max-w-2xl text-lg font-semibold leading-relaxed text-slate-100 sm:text-xl">
+          <p className="mx-auto mt-4 max-w-2xl text-lg font-semibold leading-relaxed text-slate-800 sm:text-xl">
             {question.expression}
           </p>
         ) : (
-          <div className="mt-4 font-mono text-4xl font-extrabold tracking-tight text-white sm:text-6xl tabular-nums">
+          <div className="mt-4 font-mono text-4xl font-extrabold tracking-tight text-slate-900 sm:text-6xl tabular-nums">
             {question.expression}
           </div>
         )}
@@ -183,12 +183,12 @@ export const QuestionArena = memo(function QuestionArena({
           onChange={(e) => handleInputChange(e.target.value)}
           placeholder={isFrozen ? 'Paused…' : 'Final answer'}
           aria-label="Enter final answer"
-          className="flex-1 rounded-xl border-2 border-white/20 bg-[#0B1120] px-4 py-3.5 text-center font-mono text-3xl font-extrabold text-white placeholder-slate-600 focus:border-amber-400 focus:outline-none disabled:opacity-50"
+          className="flex-1 rounded-xl border-2 border-slate-200 bg-[#F8FAFC] px-4 py-3.5 text-center font-mono text-3xl font-extrabold text-slate-900 placeholder-slate-400 focus:border-amber-400 focus:bg-white focus:outline-none disabled:opacity-50"
         />
         <button
           type="submit"
           disabled={isFrozen || isPendingLag}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-400 px-6 py-3.5 text-sm font-extrabold text-slate-950 hover:bg-amber-300 active:scale-[0.98] transition-all duration-100 whitespace-nowrap shrink-0 disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FACC15] to-[#F59E0B] hover:from-[#FDE047] hover:to-[#FACC15] px-6 py-3.5 text-sm font-extrabold text-slate-950 shadow-xs active:scale-[0.98] transition-all duration-100 whitespace-nowrap shrink-0 disabled:opacity-50"
         >
           {isPendingLag ? (
             <>
@@ -203,7 +203,7 @@ export const QuestionArena = memo(function QuestionArena({
           type="button"
           disabled={isFrozen || isPendingLag}
           onClick={handleSkipClick}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-[#0B1120] px-4 py-3.5 text-sm font-bold text-slate-300 hover:bg-white/10 hover:text-white active:scale-[0.98] transition-all duration-100 whitespace-nowrap shrink-0 disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-3.5 text-sm font-bold text-slate-600 hover:bg-slate-50 hover:text-slate-900 active:scale-[0.98] transition-all duration-100 whitespace-nowrap shrink-0 disabled:opacity-50"
         >
           <SkipForward className="h-4 w-4" />
           <span>Skip</span>
@@ -211,21 +211,21 @@ export const QuestionArena = memo(function QuestionArena({
       </form>
 
       {isFrozen && (
-        <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300">
+        <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700">
           <PauseCircle className="h-3.5 w-3.5" />
           <span>Input temporarily paused — syncing with room…</span>
         </p>
       )}
 
       {!isFrozen && isPendingLag && (
-        <p className="mt-3 text-xs font-semibold text-amber-300">
+        <p className="mt-3 text-xs font-semibold text-amber-700">
           Connection slow — waiting for server response…
         </p>
       )}
 
       {question.unit && (
-        <p className="mt-3 text-xs font-medium text-slate-400">
-          Enter number in <span className="font-semibold text-slate-200">{question.unit}</span>
+        <p className="mt-3 text-xs font-medium text-slate-500">
+          Enter number in <span className="font-semibold text-slate-800">{question.unit}</span>
         </p>
       )}
 
@@ -234,7 +234,7 @@ export const QuestionArena = memo(function QuestionArena({
       </p>
 
       {isAdmin && (
-        <p className="mt-1.5 text-xs font-semibold text-amber-400">
+        <p className="mt-1.5 text-xs font-semibold text-amber-600">
           Admin Instant Answer active — press Space to submit the exact answer.
         </p>
       )}
@@ -243,10 +243,10 @@ export const QuestionArena = memo(function QuestionArena({
         <p
           className={`mt-3 text-xs font-semibold ${
             lastResult.type === 'correct'
-              ? 'text-emerald-400'
+              ? 'text-emerald-600'
               : lastResult.type === 'wrong'
-                ? 'text-rose-400'
-                : 'text-amber-300'
+                ? 'text-rose-600'
+                : 'text-amber-600'
           }`}
         >
           {lastResult.message}

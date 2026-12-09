@@ -185,63 +185,63 @@ export function AdminLiveControls({
   };
 
   return (
-    <section className="rounded-2xl border border-amber-400/35 bg-[#131C2E] p-5 sm:p-6 space-y-5">
+    <section className="rounded-2xl border border-amber-200 bg-white p-5 sm:p-6 shadow-[0_12px_36px_-12px_rgba(15,23,42,0.08)] space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-amber-400">
+        <div className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-amber-600">
           <ShieldCheck className="h-4 w-4" />
           <span>Admin Match Controls</span>
         </div>
-        {statusNote && <span className="text-xs font-semibold text-emerald-400">{statusNote}</span>}
+        {statusNote && <span className="text-xs font-semibold text-emerald-600">{statusNote}</span>}
       </div>
 
       {/* Live Score / Correct / Wrong / Streak Override */}
       <form onSubmit={handleApplyLiveStats} className="space-y-2.5">
-        <div className="text-xs font-semibold text-slate-300">
+        <div className="text-xs font-semibold text-slate-700">
           Edit Live Round Stats (Correct / Wrong / Score / Streak)
         </div>
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5 items-end">
           <label className="block space-y-1">
-            <span className="block text-[11px] font-medium text-slate-400">Score</span>
+            <span className="block text-[11px] font-medium text-slate-500">Score</span>
             <input
               type="number"
               value={scoreDraft}
               onChange={(e) => setScoreDraft(e.target.value)}
-              className="w-full rounded-lg border border-white/15 bg-[#0B1120] px-3 py-2 font-mono text-sm font-bold text-white focus:border-amber-400 focus:outline-none"
+              className="w-full rounded-lg border border-slate-200 bg-[#F8FAFC] px-3 py-2 font-mono text-sm font-bold text-slate-900 focus:border-amber-400 focus:bg-white focus:outline-none"
             />
           </label>
           <label className="block space-y-1">
-            <span className="block text-[11px] font-medium text-slate-400">Correct</span>
+            <span className="block text-[11px] font-medium text-slate-500">Correct</span>
             <input
               type="number"
               min={0}
               value={correctDraft}
               onChange={(e) => setCorrectDraft(e.target.value)}
-              className="w-full rounded-lg border border-white/15 bg-[#0B1120] px-3 py-2 font-mono text-sm font-bold text-emerald-400 focus:border-amber-400 focus:outline-none"
+              className="w-full rounded-lg border border-slate-200 bg-[#F8FAFC] px-3 py-2 font-mono text-sm font-bold text-emerald-600 focus:border-amber-400 focus:bg-white focus:outline-none"
             />
           </label>
           <label className="block space-y-1">
-            <span className="block text-[11px] font-medium text-slate-400">Wrong</span>
+            <span className="block text-[11px] font-medium text-slate-500">Wrong</span>
             <input
               type="number"
               min={0}
               value={wrongDraft}
               onChange={(e) => setWrongDraft(e.target.value)}
-              className="w-full rounded-lg border border-white/15 bg-[#0B1120] px-3 py-2 font-mono text-sm font-bold text-rose-400 focus:border-amber-400 focus:outline-none"
+              className="w-full rounded-lg border border-slate-200 bg-[#F8FAFC] px-3 py-2 font-mono text-sm font-bold text-rose-600 focus:border-amber-400 focus:bg-white focus:outline-none"
             />
           </label>
           <label className="block space-y-1">
-            <span className="block text-[11px] font-medium text-slate-400">Streak</span>
+            <span className="block text-[11px] font-medium text-slate-500">Streak</span>
             <input
               type="number"
               min={0}
               value={streakDraft}
               onChange={(e) => setStreakDraft(e.target.value)}
-              className="w-full rounded-lg border border-white/15 bg-[#0B1120] px-3 py-2 font-mono text-sm font-bold text-sky-400 focus:border-amber-400 focus:outline-none"
+              className="w-full rounded-lg border border-slate-200 bg-[#F8FAFC] px-3 py-2 font-mono text-sm font-bold text-sky-600 focus:border-amber-400 focus:bg-white focus:outline-none"
             />
           </label>
           <button
             type="submit"
-            className="rounded-lg bg-amber-400 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-300 transition-colors h-[38px]"
+            className="rounded-lg bg-[#FACC15] px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-[#FDE047] transition-colors h-[38px] shadow-2xs"
           >
             Apply Live
           </button>
@@ -250,20 +250,20 @@ export function AdminLiveControls({
 
       {/* Online Opponent Controls */}
       {!isSolo && (
-        <div className="border-t border-white/10 pt-4 space-y-4">
+        <div className="border-t border-slate-200 pt-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-300">
+            <div className="text-xs font-bold uppercase tracking-wider text-slate-700">
               Online Opponent Controls
             </div>
             <div className="flex items-center gap-2">
-              <label htmlFor="admin-target-opponent" className="text-xs text-slate-400">
+              <label htmlFor="admin-target-opponent" className="text-xs text-slate-500">
                 Target:
               </label>
               <select
                 id="admin-target-opponent"
                 value={targetClientId}
                 onChange={(e) => setTargetClientId(e.target.value)}
-                className="rounded-lg border border-white/15 bg-[#0B1120] px-3 py-1.5 text-xs font-bold text-white focus:border-amber-400 focus:outline-none"
+                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-900 focus:border-amber-400 focus:outline-none"
               >
                 <option value="ALL">
                   All Opponents ({opponents.length})
@@ -287,7 +287,7 @@ export function AdminLiveControls({
                     note: 'All opponent effects cleared.',
                   })
                 }
-                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#0B1120] px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-[#F8FAFC] px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
               >
                 <RotateCcw className="h-3 w-3" />
                 <span>Reset All</span>
@@ -296,16 +296,16 @@ export function AdminLiveControls({
           </div>
 
           {opponents.length === 0 ? (
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-500">
               No opponents are currently in this room. Invite another player to control lag, play status, and questions.
             </p>
           ) : (
             <div className="space-y-4">
               {/* Lag & Freeze/Stop Row */}
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <div className="rounded-xl border border-white/10 bg-[#0B1120] p-3.5 space-y-2">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
-                    <Gauge className="h-3.5 w-3.5 text-amber-400" />
+                <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5 space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                    <Gauge className="h-3.5 w-3.5 text-amber-600" />
                     <span>Opponent Lag Delay</span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -321,8 +321,8 @@ export function AdminLiveControls({
                         }
                         className={`rounded-lg px-2.5 py-1.5 font-mono text-xs font-bold transition-colors ${
                           lagMs === opt.ms
-                            ? 'bg-amber-400 text-slate-950'
-                            : 'border border-white/10 bg-[#131C2E] text-slate-300 hover:text-white'
+                            ? 'bg-[#FACC15] text-slate-950 shadow-2xs'
+                            : 'border border-slate-200 bg-white text-slate-600 hover:text-slate-900'
                         }`}
                       >
                         {opt.label}
@@ -331,9 +331,9 @@ export function AdminLiveControls({
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-white/10 bg-[#0B1120] p-3.5 space-y-2">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
-                    <PauseCircle className="h-3.5 w-3.5 text-rose-400" />
+                <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5 space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                    <PauseCircle className="h-3.5 w-3.5 text-rose-600" />
                     <span>Freeze / Stop Playing</span>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -347,8 +347,8 @@ export function AdminLiveControls({
                       }
                       className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
                         frozen
-                          ? 'bg-sky-500 text-slate-950'
-                          : 'border border-white/15 bg-[#131C2E] text-slate-200 hover:bg-white/10'
+                          ? 'bg-sky-500 text-white shadow-2xs'
+                          : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                       }`}
                     >
                       {frozen ? <PlayCircle className="h-3.5 w-3.5" /> : <PauseCircle className="h-3.5 w-3.5" />}
@@ -365,8 +365,8 @@ export function AdminLiveControls({
                       }
                       className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
                         stopped
-                          ? 'bg-emerald-500 text-slate-950'
-                          : 'border border-rose-500/40 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25'
+                          ? 'bg-emerald-600 text-white shadow-2xs'
+                          : 'border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
                       }`}
                     >
                       <StopCircle className="h-3.5 w-3.5" />
@@ -377,10 +377,10 @@ export function AdminLiveControls({
               </div>
 
               {/* Hard Question Presets */}
-              <div className="rounded-xl border border-white/10 bg-[#0B1120] p-3.5 space-y-2.5">
+              <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
-                    <Flame className="h-3.5 w-3.5 text-amber-400" />
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                    <Flame className="h-3.5 w-3.5 text-amber-600" />
                     <span>Give Opponent Hard Questions</span>
                   </div>
                   {forcedPreset && (
@@ -393,7 +393,7 @@ export function AdminLiveControls({
                           note: 'Restored normal room questions for opponent.',
                         })
                       }
-                      className="text-xs font-semibold text-slate-400 hover:text-white"
+                      className="text-xs font-semibold text-slate-500 hover:text-slate-900"
                     >
                       Return to Normal
                     </button>
@@ -414,8 +414,8 @@ export function AdminLiveControls({
                       }
                       className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
                         forcedPreset === preset.id
-                          ? 'bg-amber-400 text-slate-950'
-                          : 'border border-white/15 bg-[#131C2E] text-slate-200 hover:border-amber-400/50 hover:text-white'
+                          ? 'bg-[#FACC15] text-slate-950 shadow-2xs'
+                          : 'border border-slate-200 bg-white text-slate-700 hover:border-amber-300 hover:text-slate-900'
                       }`}
                     >
                       {preset.label}
@@ -433,7 +433,7 @@ export function AdminLiveControls({
                       if (customError) setCustomError(null);
                     }}
                     placeholder="Custom question (e.g. Round to 2 decimals: What is (π × e)% of 1250?)"
-                    className="sm:col-span-6 rounded-lg border border-white/15 bg-[#131C2E] px-3 py-2 text-xs font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+                    className="sm:col-span-6 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900 placeholder-slate-400 focus:border-amber-400 focus:outline-none"
                   />
                   <input
                     type="text"
@@ -443,77 +443,77 @@ export function AdminLiveControls({
                       if (customError) setCustomError(null);
                     }}
                     placeholder="Exact answer (e.g. 106.75)"
-                    className="sm:col-span-3 rounded-lg border border-white/15 bg-[#131C2E] px-3 py-2 font-mono text-xs font-bold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+                    className="sm:col-span-3 rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs font-bold text-slate-900 placeholder-slate-400 focus:border-amber-400 focus:outline-none"
                   />
                   <div className="sm:col-span-3 flex gap-1.5">
                     <button
                       type="button"
                       onClick={handleFillTranscendentSample}
                       title="Fill sample transcendental percentage question"
-                      className="rounded-lg border border-white/15 bg-[#131C2E] px-2.5 py-2 text-[11px] font-semibold text-slate-300 hover:text-white whitespace-nowrap"
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] font-semibold text-slate-600 hover:text-slate-900 whitespace-nowrap"
                     >
                       π% Sample
                     </button>
                     <button
                       type="submit"
-                      className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500 px-3 py-2 text-xs font-extrabold text-slate-950 hover:bg-sky-400 transition-colors whitespace-nowrap"
+                      className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500 px-3 py-2 text-xs font-extrabold text-white hover:bg-sky-600 transition-colors whitespace-nowrap shadow-2xs"
                     >
                       <Send className="h-3 w-3" />
                       <span>Send</span>
                     </button>
                   </div>
                 </form>
-                {customError && <p className="text-xs font-semibold text-rose-400">{customError}</p>}
+                {customError && <p className="text-xs font-semibold text-rose-600">{customError}</p>}
               </div>
 
               {onOpponentAction && (
-                <div className="rounded-xl border border-white/10 bg-[#0B1120] p-3.5 space-y-3">
+                <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-xs font-bold text-slate-300">
+                    <div className="text-xs font-bold text-slate-700">
                       Edit Opponent Live Score / Kick / Separate Bans
                     </div>
-                    <span className="text-[11px] text-slate-400">
+                    <span className="text-[11px] text-slate-500">
                       Account ban &amp; device ban act independently
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-6 items-end">
                     <label className="space-y-1">
-                      <span className="block text-[10px] text-slate-400">Score</span>
+                      <span className="block text-[10px] text-slate-500">Score</span>
                       <input
                         type="number"
                         value={oppScoreDraft}
                         onChange={(e) => setOppScoreDraft(e.target.value)}
-                        className="w-full rounded-lg border border-white/15 bg-[#131C2E] px-2.5 py-1.5 font-mono text-xs font-bold text-white"
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs font-bold text-slate-900"
                       />
                     </label>
                     <label className="space-y-1">
-                      <span className="block text-[10px] text-slate-400">Correct</span>
+                      <span className="block text-[10px] text-slate-500">Correct</span>
                       <input
                         type="number"
                         min={0}
                         value={oppCorrectDraft}
                         onChange={(e) => setOppCorrectDraft(e.target.value)}
-                        className="w-full rounded-lg border border-white/15 bg-[#131C2E] px-2.5 py-1.5 font-mono text-xs font-bold text-emerald-400"
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs font-bold text-emerald-600"
                       />
                     </label>
                     <label className="space-y-1">
-                      <span className="block text-[10px] text-slate-400">Wrong</span>
+                      <span className="block text-[10px] text-slate-500">Wrong</span>
                       <input
                         type="number"
                         min={0}
                         value={oppWrongDraft}
                         onChange={(e) => setOppWrongDraft(e.target.value)}
-                        className="w-full rounded-lg border border-white/15 bg-[#131C2E] px-2.5 py-1.5 font-mono text-xs font-bold text-rose-400"
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs font-bold text-rose-600"
                       />
                     </label>
                     <label className="space-y-1">
-                      <span className="block text-[10px] text-slate-400">Streak</span>
+                      <span className="block text-[10px] text-slate-500">Streak</span>
                       <input
                         type="number"
                         min={0}
                         value={oppStreakDraft}
                         onChange={(e) => setOppStreakDraft(e.target.value)}
-                        className="w-full rounded-lg border border-white/15 bg-[#131C2E] px-2.5 py-1.5 font-mono text-xs font-bold text-sky-400"
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs font-bold text-sky-600"
                       />
                     </label>
                     <button
@@ -533,7 +533,7 @@ export function AdminLiveControls({
                         }
                         setStatusNote('Opponent score updated.');
                       }}
-                      className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-amber-300 h-[34px]"
+                      className="rounded-lg bg-[#FACC15] px-3 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-[#FDE047] h-[34px] shadow-2xs"
                     >
                       Set Opponent
                     </button>
@@ -550,21 +550,21 @@ export function AdminLiveControls({
                         }
                         setStatusNote('Removed target opponent(s) from room.');
                       }}
-                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-bold text-rose-300 hover:bg-rose-500/25 h-[34px]"
+                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 h-[34px]"
                     >
                       <UserMinus className="h-3.5 w-3.5" />
                       <span>Kick</span>
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-2 border-t border-white/10 pt-3 sm:grid-cols-12 items-center">
+                  <div className="grid grid-cols-1 gap-2 border-t border-slate-200 pt-3 sm:grid-cols-12 items-center">
                     <input
                       type="text"
                       maxLength={160}
                       value={liveBanReason}
                       onChange={(e) => setLiveBanReason(e.target.value)}
                       placeholder="Optional ban reason..."
-                      className="sm:col-span-6 rounded-lg border border-white/15 bg-[#131C2E] px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none h-[34px]"
+                      className="sm:col-span-6 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:border-amber-400 focus:outline-none h-[34px]"
                     />
                     <button
                       type="button"
@@ -580,7 +580,7 @@ export function AdminLiveControls({
                         }
                         setStatusNote('Banned target account(s) (device unchanged).');
                       }}
-                      className="sm:col-span-3 inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-bold text-rose-300 hover:bg-rose-500/25 h-[34px] whitespace-nowrap"
+                      className="sm:col-span-3 inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 h-[34px] whitespace-nowrap"
                     >
                       <UserX className="h-3.5 w-3.5" />
                       <span>Ban Account</span>
@@ -599,7 +599,7 @@ export function AdminLiveControls({
                         }
                         setStatusNote('Banned target device(s) (account unchanged).');
                       }}
-                      className="sm:col-span-3 inline-flex items-center justify-center gap-1.5 rounded-lg border border-orange-500/40 bg-orange-500/15 px-3 py-1.5 text-xs font-bold text-orange-300 hover:bg-orange-500/25 h-[34px] whitespace-nowrap"
+                      className="sm:col-span-3 inline-flex items-center justify-center gap-1.5 rounded-lg border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-bold text-orange-700 hover:bg-orange-100 h-[34px] whitespace-nowrap"
                     >
                       <MonitorOff className="h-3.5 w-3.5" />
                       <span>Ban Device</span>
